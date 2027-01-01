@@ -8,7 +8,10 @@ SERVICE_ENVS := $(foreach s,identity catalog api-gateway seat-inventory,services
 $(SERVICE_ENVS): services/%/.env: | services/%/.env.example
 	install -m 600 services/$*/.env.example $@
 
+# Existing .env files keep their values but gain keys added to the examples later.
 envs: .env $(SERVICE_ENVS)
+	./scripts/merge-env.sh .env.example .env
+	@for s in $(SERVICE_ENVS); do ./scripts/merge-env.sh $${s}.example $$s; done
 
 up: envs
 	docker compose up -d --wait

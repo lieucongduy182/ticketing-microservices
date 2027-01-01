@@ -61,8 +61,8 @@ func (l *fakeLayout) Seats(_ context.Context, eventID string) ([]domain.Seat, er
 }
 
 type env struct {
-	client inventoryv1.InventoryServiceClient
-	layout *fakeLayout
+	client         inventoryv1.InventoryServiceClient
+	layout         *fakeLayout
 	countInventory func(eventID string) int
 }
 

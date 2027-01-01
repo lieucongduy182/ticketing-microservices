@@ -66,6 +66,7 @@ jobs:
           - { name: identity, dockerfile: docker/node-service.Dockerfile, args: --build-arg SERVICE=identity }
           - { name: catalog, dockerfile: docker/node-service.Dockerfile, args: --build-arg SERVICE=catalog }
           - { name: api-gateway, dockerfile: docker/node-service.Dockerfile, args: --build-arg SERVICE=api-gateway }
+          - { name: seat-inventory, dockerfile: docker/go-service.Dockerfile, args: --build-arg SERVICE=seat-inventory }
           - { name: web, dockerfile: docker/web.Dockerfile, args: --build-arg NEXT_PUBLIC_API_URL=http://localhost:4000 }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
