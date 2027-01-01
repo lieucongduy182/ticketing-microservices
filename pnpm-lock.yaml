@@ -246,6 +246,8 @@ importers:
         specifier: ^2.25.24
         version: 2.25.24
 
+  packages/ddd: {}
+
 packages:
 
   '@borewit/text-codec@1.0.0':
