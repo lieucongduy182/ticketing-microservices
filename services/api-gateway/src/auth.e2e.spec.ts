@@ -88,6 +88,11 @@ describe('auth endpoints (stubbed identity client)', () => {
     expect(cookiesOf(res)).not.toContain('Secure');
   });
 
+  it('serves /healthz without a token', async () => {
+    const res = await request(app.getHttpServer()).get('/healthz');
+    expect(res.status).toBe(200);
+  });
+
   it('register answers 201', async () => {
     const res = await request(app.getHttpServer())
       .post('/auth/register')

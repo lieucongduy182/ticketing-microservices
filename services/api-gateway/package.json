@@ -10,7 +10,7 @@
     "lint": "eslint .",
     "test": "vitest run --config ../../vitest.config.ts",
     "test:int": "INT=1 vitest run --config ../../vitest.config.ts --passWithNoTests",
-    "start": "OTEL_SERVICE_NAME=${OTEL_SERVICE_NAME:-api-gateway} node --env-file-if-exists=../../.env --import @ticketing/platform/instrument dist/main.js",
+    "start": "node --env-file-if-exists=../../.env --env-file-if-exists=.env --import @ticketing/platform/instrument dist/main.js",
     "dev": "pnpm build && pnpm start"
   },
   "dependencies": {

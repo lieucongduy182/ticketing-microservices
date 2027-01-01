@@ -1,0 +1,41 @@
+name: ci
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0 # buf breaking resolves .git#branch=main
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter @ticketing/contracts exec buf lint ../../proto
+      - name: buf breaking
+        if: github.event_name == 'pull_request'
+        run: pnpm --filter @ticketing/contracts exec buf breaking ../../proto --against '../../.git#branch=main,subdir=proto'
+      - run: pnpm --filter @ticketing/contracts gen && git diff --exit-code
+      - run: pnpm lint && pnpm typecheck && pnpm depcruise packages services && pnpm test && pnpm test:int
+
+  docker:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        service: [identity, api-gateway]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: docker build --build-arg SERVICE=${{ matrix.service }} -f docker/node-service.Dockerfile .

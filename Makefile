@@ -1,13 +1,23 @@
-.PHONY: up down keys gen test lint
+.PHONY: envs up up-all down keys gen test lint
+
+SERVICE_ENVS := $(foreach s,identity api-gateway,services/$(s)/.env)
 
 .env:
 	install -m 600 .env.example .env
 
-up: .env
+$(SERVICE_ENVS): services/%/.env: | services/%/.env.example
+	install -m 600 $< $@
+
+envs: .env $(SERVICE_ENVS)
+
+up: envs
 	docker compose up -d --wait
 
+up-all: envs
+	docker compose --profile apps up -d --build --wait
+
 down:
-	docker compose down
+	docker compose --profile apps down
 
 keys: .env
 	./scripts/gen-dev-keys.sh .env

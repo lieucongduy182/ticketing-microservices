@@ -1,4 +1,7 @@
 import { createParamDecorator, type ExecutionContext, SetMetadata } from '@nestjs/common';
+import { IS_PUBLIC, Public } from '@ticketing/platform';
+
+export { IS_PUBLIC, Public };
 
 export type AppRole = 'BUYER' | 'ADMIN';
 
@@ -7,10 +10,8 @@ export interface AuthUser {
   role: AppRole;
 }
 
-export const IS_PUBLIC = 'isPublic';
 export const ROLES = 'roles';
 
-export const Public = () => SetMetadata(IS_PUBLIC, true);
 export const Roles = (...roles: AppRole[]) => SetMetadata(ROLES, roles);
 
 export const CurrentUser = createParamDecorator(
