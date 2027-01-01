@@ -1,9 +1,11 @@
 # services/catalog
 
-Venues, seat maps, events and per-section prices. Domain only so far; application, infrastructure and gRPC come in later tasks.
+Venues, seat maps, events and per-section prices. Domain and persistence so far; the application service and gRPC come in later tasks.
 
 ## Layers (enforced by `pnpm depcruise services/catalog`)
 - `src/domain`: `Venue` (built from a `VenueBlueprint` by `Venue.fromBlueprint`), `Event`, `EventPublished`. Imports only `@ticketing/ddd`.
+- `src/application/ports.ts`: repository, `LayoutQuery`, `IdGenerator`, `Clock` ports.
+- `src/infrastructure`: Drizzle repositories and `DrizzleLayoutQuery` (two queries, no per-section query). Schema in `db/schema.ts`; regenerate migrations with `pnpm --filter catalog db:generate`. Integration tests: `pnpm --filter catalog test:int` (Testcontainers). Build copies `db/migrations` into `dist`.
 
 ## Rules
 - Seat positions come from the blueprint: row index `r`, column `i` → `x = origin.x + i*spacing.x`, `y = origin.y + r*spacing.y`. Every seat must lie inside `0..width` × `0..height`.
@@ -12,4 +14,4 @@ Venues, seat maps, events and per-section prices. Domain only so far; applicatio
 - Rehydrate with `Venue.restore` / `Event.restore`; fakes must copy on read and write. `restore` skips invariant checks on purpose: rows are only ever written through the aggregates.
 
 ## Commands
-- `pnpm --filter catalog test` / `typecheck` / `lint`
+- `pnpm --filter catalog test` / `test:int` / `typecheck` / `lint`
