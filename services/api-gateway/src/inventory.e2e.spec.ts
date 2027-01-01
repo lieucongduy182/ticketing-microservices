@@ -19,6 +19,7 @@ const env = loadEnv(gatewayEnvSchema, {
 const EVENT_ID = '0190a000-0000-7000-8000-000000000001';
 const SEAT_1 = '0190a000-0000-7000-8000-0000000000a1';
 const SEAT_2 = '0190a000-0000-7000-8000-0000000000a2';
+const SEAT_3 = '0190a000-0000-7000-8000-0000000000a3';
 const HOLD_ID = '0190a000-0000-7000-8000-0000000000b1';
 const KEY = '0190a000-0000-7000-8000-0000000000c1';
 const protoHold = {
@@ -97,6 +98,30 @@ describe('inventory routes (stubbed inventory client)', () => {
       ],
     });
     expect(inventory.getAvailability).toHaveBeenCalledWith({ eventId: EVENT_ID });
+  });
+
+  it('GET availability drops seats whose status is neither HELD nor SOLD', async () => {
+    inventory.getAvailability.mockReturnValue(
+      of({
+        seats: [
+          { seatId: SEAT_1, status: SeatStatus.SEAT_STATUS_UNSPECIFIED },
+          { seatId: SEAT_2, status: SeatStatus.UNRECOGNIZED },
+          { seatId: SEAT_3, status: SeatStatus.SEAT_STATUS_HELD },
+        ],
+      }),
+    );
+    const res = await http().get(`/events/${EVENT_ID}/availability`);
+    expect(res.body).toEqual({ seats: [{ seatId: SEAT_3, status: 'HELD' }] });
+  });
+
+  it.each([
+    ['POST holds', 'holdSeats', () => http().post(`/events/${EVENT_ID}/holds`).send({ seatIds: [SEAT_1], idempotencyKey: KEY })],
+    ['GET holds/me', 'getMyHold', () => http().get(`/events/${EVENT_ID}/holds/me`)],
+  ] as const)('%s answers an INTERNAL envelope when inventory returns no hold', async (_name, rpc, send) => {
+    inventory[rpc].mockReturnValue(of({}));
+    const res = await send().set('Authorization', await auth());
+    expect(res.status).toBe(500);
+    expect(res.body).toEqual({ error: { code: 'INTERNAL', message: 'Inventory returned no hold' } });
   });
 
   it('POST holds without a token is 401', async () => {
