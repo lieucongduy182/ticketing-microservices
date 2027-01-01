@@ -9,6 +9,7 @@ import (
 	"net"
 	"testing"
 
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/stretchr/testify/require"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
@@ -124,4 +125,44 @@ func TestUserID(t *testing.T) {
 			require.Equal(t, domainerr.KindUnauthorized, de.Kind)
 		})
 	}
+}
+
+func TestErrorInterceptor_UnknownKindIsInternal(t *testing.T) {
+	err, _, logs := call(t, &domainerr.Error{Message: "x"})
+	require.Equal(t, codes.Internal, status.Code(err))
+	require.Equal(t, "Internal error", status.Convert(err).Message())
+	require.Contains(t, logs, `"level":"ERROR"`)
+}
+
+func TestErrorInterceptor_WrappedStatusHidesWrapperText(t *testing.T) {
+	err, _, _ := call(t, fmt.Errorf("repo secret: %w", status.Error(codes.NotFound, "gone")))
+	require.Equal(t, codes.NotFound, status.Code(err))
+	require.Equal(t, "gone", status.Convert(err).Message())
+}
+
+func TestErrorInterceptor_ContextErrors(t *testing.T) {
+	cases := map[string]struct {
+		err  error
+		code codes.Code
+	}{
+		"canceled": {fmt.Errorf("query: %w", context.Canceled), codes.Canceled},
+		"deadline": {fmt.Errorf("query: %w", context.DeadlineExceeded), codes.DeadlineExceeded},
+	}
+	for name, c := range cases {
+		t.Run(name, func(t *testing.T) {
+			err, _, logs := call(t, c.err)
+			require.Equal(t, c.code, status.Code(err))
+			require.Contains(t, logs, `"level":"WARN"`)
+			require.NotContains(t, logs, `"level":"ERROR"`)
+		})
+	}
+}
+
+func TestErrorInterceptor_LogsPgErrorWithoutParams(t *testing.T) {
+	pgErr := &pgconn.PgError{Code: "23505", Message: "dup"}
+	err, _, logs := call(t, fmt.Errorf("Failed query ... params: victim@example.com: %w", pgErr))
+	require.Equal(t, codes.Internal, status.Code(err))
+	require.Contains(t, logs, `"pg_code":"23505"`)
+	require.Contains(t, logs, `"pg_message":"dup"`)
+	require.NotContains(t, logs, "victim@example.com")
 }
