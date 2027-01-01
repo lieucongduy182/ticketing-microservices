@@ -29,8 +29,8 @@ export interface LayoutSectionView {
   code: string;
   name: string;
   svgPath: string;
-  /** 0n while the section has no price yet (draft events). */
-  priceVnd: bigint;
+  /** null: section not priced yet (only possible on a draft event). */
+  priceVnd: bigint | null;
   seats: LayoutSeatView[];
 }
 

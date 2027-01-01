@@ -25,6 +25,7 @@ export class DrizzleLayoutQuery implements LayoutQuery {
     ]);
     const prices = new Map(priceRows.map((p) => [p.sectionId, p.priceVnd]));
 
+    // Inner join is safe: domain invariants guarantee every section has at least one seat (rows non-empty, seatsPerRow >= 1).
     const bySection = new Map<string, LayoutSectionView>();
     for (const { section, seat } of seatRows) {
       let view = bySection.get(section.id);
@@ -34,7 +35,7 @@ export class DrizzleLayoutQuery implements LayoutQuery {
           code: section.code,
           name: section.name,
           svgPath: section.svgPath,
-          priceVnd: prices.get(section.id) ?? 0n,
+          priceVnd: prices.get(section.id) ?? null,
           seats: [],
         };
         bySection.set(section.id, view);

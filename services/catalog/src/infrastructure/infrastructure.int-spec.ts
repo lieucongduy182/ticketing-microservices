@@ -136,6 +136,19 @@ describe('DrizzleLayoutQuery', () => {
     expect(layout?.sections[0]?.seats[0]).toEqual({ ...secA.seats[0] });
   });
 
+  it('returns a null price for an unpriced section of a draft event', async () => {
+    const v = newVenue('hall-7');
+    await venues.insertIfAbsent(v);
+    const e = Event.create({ id: ids.next(), venue: v, name: 'Draft layout', startsAt, now });
+    e.setPrice(v.sections.find((s) => s.code === 'A')!.id, 500_000n);
+    await events.insert(e);
+
+    const layout = await layouts.getLayout(e.id);
+    expect(layout?.status).toBe('DRAFT');
+    expect(layout?.publishedAt).toBeNull();
+    expect(layout?.sections.map((s) => s.priceVnd)).toEqual([500_000n, null]);
+  });
+
   it('returns null for an unknown event', async () => {
     expect(await layouts.getLayout(ids.next())).toBeNull();
   });

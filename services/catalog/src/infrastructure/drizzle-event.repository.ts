@@ -52,7 +52,8 @@ export class DrizzleEventRepository implements EventRepository {
       .values([...e.prices].map(([sectionId, priceVnd]) => ({ eventId: e.id, sectionId, priceVnd })));
   }
 
-  /** Two queries for any number of events: prices, and sections of the venues involved. */
+  /** Sections come from the venue's current sections, which stay stable because venues are immutable after insert (insertIfAbsent never changes an existing slug).
+   * Two queries for any number of events: prices, and sections of the venues involved. */
   private async hydrate(rows: EventRow[]): Promise<Event[]> {
     if (rows.length === 0) return [];
     const [prices, secs] = await Promise.all([

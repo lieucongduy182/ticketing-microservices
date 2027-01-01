@@ -1,6 +1,17 @@
 import type { Database } from '@ticketing/platform';
 import { sql } from 'drizzle-orm';
-import { bigint, check, doublePrecision, integer, pgTable, primaryKey, text, timestamp, unique, uuid } from 'drizzle-orm/pg-core';
+import {
+  bigint,
+  check,
+  doublePrecision,
+  integer,
+  pgTable,
+  primaryKey,
+  text,
+  timestamp,
+  unique,
+  uuid,
+} from 'drizzle-orm/pg-core';
 
 export const venues = pgTable('venues', {
   id: uuid('id').primaryKey(),
@@ -42,14 +53,14 @@ export const seats = pgTable(
 export const events = pgTable(
   'events',
   {
-  id: uuid('id').primaryKey(),
-  venueId: uuid('venue_id')
-    .notNull()
-    .references(() => venues.id),
-  name: text('name').notNull(),
-  startsAt: timestamp('starts_at', { withTimezone: true }).notNull(),
-  status: text('status').$type<'DRAFT' | 'PUBLISHED'>().notNull(),
-  publishedAt: timestamp('published_at', { withTimezone: true }),
+    id: uuid('id').primaryKey(),
+    venueId: uuid('venue_id')
+      .notNull()
+      .references(() => venues.id),
+    name: text('name').notNull(),
+    startsAt: timestamp('starts_at', { withTimezone: true }).notNull(),
+    status: text('status').$type<'DRAFT' | 'PUBLISHED'>().notNull(),
+    publishedAt: timestamp('published_at', { withTimezone: true }),
   },
   (t) => [check('events_status_check', sql`${t.status} in ('DRAFT', 'PUBLISHED')`)],
 );
