@@ -58,6 +58,7 @@ type Tx interface {
 	// TakeSeats marks the seats HELD by holdID. Callers lock them with LockSeats first.
 	TakeSeats(eventID, holdID string, seatIDs []string) error
 	// InsertHold enforces unique (user_id, idempotency_key) and one ACTIVE hold per (event_id, user_id).
+	// Timestamps are kept to the microsecond; Hold truncates its clock reading to match.
 	InsertHold(h domain.Hold) error
 }
 

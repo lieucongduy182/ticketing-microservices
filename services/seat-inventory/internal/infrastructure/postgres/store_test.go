@@ -266,6 +266,9 @@ func TestStore(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
+		if len(unavailable) != 2 {
+			t.Fatalf("availability = %+v, want 2 seats", unavailable)
+		}
 		section := unavailable[0].SectionID
 		want := []domain.Seat{
 			{ID: ids[0], SectionID: section, Status: domain.SeatHeld, HoldID: h.ID},
@@ -400,6 +403,19 @@ func TestStore(t *testing.T) {
 		f.wantSeats(t, eventID, ids, domain.SeatAvailable, "")
 		if n, err := f.svc.Sweep(f.ctx, 100); err != nil || n != 0 {
 			t.Fatalf("second sweep = %d, %v", n, err)
+		}
+	})
+
+	// Runs last: it leaves the shared clock off whole seconds.
+	t.Run("ReplayMatchesFirstResponseWithSubMicrosecondClock", func(t *testing.T) {
+		eventID, ids := f.newEvent(2)
+		f.clock.advance(123456789 * time.Nanosecond)
+		key := newID()
+		first := f.hold(t, alice, eventID, ids, key)
+		replay := f.hold(t, alice, eventID, ids, key)
+		if !replay.ExpiresAt.Equal(first.ExpiresAt) || !replay.CreatedAt.Equal(first.CreatedAt) {
+			t.Fatalf("replay expires_at/created_at = %v/%v, first response %v/%v",
+				replay.ExpiresAt, replay.CreatedAt, first.ExpiresAt, first.CreatedAt)
 		}
 	})
 }

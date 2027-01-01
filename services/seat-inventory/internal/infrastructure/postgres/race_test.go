@@ -56,7 +56,7 @@ func TestRace_SameSeatExactlyOneWinner(t *testing.T) {
 		}
 		race(fns...)
 
-		won := 0
+		won, lost := 0, 0
 		claimed := map[string]string{}
 		for _, r := range results {
 			if r.err != nil {
@@ -66,6 +66,7 @@ func TestRace_SameSeatExactlyOneWinner(t *testing.T) {
 				if n := f.count(t, `SELECT count(*) FROM holds WHERE user_id = $1`, r.user); n != 0 {
 					t.Fatalf("round %d: loser left %d holds", round, n)
 				}
+				lost++
 				continue
 			}
 			f.wantSeats(t, eventID, r.seats, domain.SeatHeld, r.hold.ID)
@@ -76,6 +77,9 @@ func TestRace_SameSeatExactlyOneWinner(t *testing.T) {
 				claimed[s] = r.hold.ID
 			}
 			won += len(r.seats)
+		}
+		if won == 0 || lost == 0 {
+			t.Fatalf("round %d: no contention: %d seats won, %d losers", round, won, lost)
 		}
 		held := f.count(t, `SELECT count(*) FROM event_seats WHERE status = 'HELD' AND event_id = $1`, eventID)
 		if held != won {
@@ -136,44 +140,56 @@ func TestRace_SweeperVersusRelease(t *testing.T) {
 func TestRace_SweeperVersusHold(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t)
+	succeeded := 0
 	for i := range 30 {
 		eventID, seats := f.materializedEvent(t, 12)
 		owners := make([]string, 4)
+		expired := make([]string, 4)
 		for j := range owners {
 			owners[j] = newID()
-			f.hold(t, owners[j], eventID, seats[j*3:j*3+3], newID())
+			expired[j] = f.hold(t, owners[j], eventID, seats[j*3:j*3+3], newID()).ID
 		}
 		f.clock.advance(ttl)
 
-		var mu sync.Mutex
-		var errs []error
-		record := func(err error) {
-			mu.Lock()
-			defer mu.Unlock()
-			errs = append(errs, err)
+		var sweepErrs [2]error
+		holders := append([]string{owners[0], owners[1]}, newID(), newID(), newID(), newID())
+		holdErrs := make([]error, len(holders))
+		fns := []func(){
+			func() { _, sweepErrs[0] = f.svc.Sweep(f.ctx, 100) },
+			func() { _, sweepErrs[1] = f.svc.Sweep(f.ctx, 100) },
 		}
-		holder := func(user string) func() {
-			return func() {
-				_, err := f.svc.Hold(f.ctx, user, eventID, randomSeats(seats, 1, 4), newID())
-				record(err)
-			}
-		}
-		sweeper := func() {
-			_, err := f.svc.Sweep(f.ctx, 100)
-			record(err)
-		}
-		fns := []func(){sweeper, sweeper, holder(owners[0]), holder(owners[1])}
-		for range 4 {
-			fns = append(fns, holder(newID()))
+		for j, user := range holders {
+			fns = append(fns, func() {
+				_, holdErrs[j] = f.svc.Hold(f.ctx, user, eventID, randomSeats(seats, 1, 4), newID())
+			})
 		}
 		race(fns...)
 
-		for _, err := range errs {
+		for _, err := range sweepErrs {
+			if err != nil {
+				t.Fatalf("iteration %d: sweep: %v", i, err)
+			}
+		}
+		for _, err := range holdErrs {
 			if err != nil && !isConflict(err) {
 				t.Fatalf("iteration %d: non-conflict error reached the caller: %v", i, err)
 			}
+			if err == nil {
+				succeeded++
+			}
+		}
+		// An owner whose Hold locked its old hold makes the sweepers skip it (SKIP LOCKED); if that Hold
+		// then conflicts, the old hold is left ACTIVE for the next sweep. Every other expired hold is done.
+		for j, id := range expired {
+			leftActiveOK := j < 2 && holdErrs[j] != nil
+			if s := f.holdStatus(t, id); s == domain.HoldActive && !leftActiveOK {
+				t.Fatalf("iteration %d: expired hold of owner %d still ACTIVE", i, j)
+			}
 		}
 		f.assertConsistent(t, eventID)
+	}
+	if succeeded == 0 {
+		t.Fatal("no concurrent Hold ever succeeded; the race never exercised a winner")
 	}
 }
 

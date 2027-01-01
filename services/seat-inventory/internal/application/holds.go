@@ -31,7 +31,8 @@ func (s *Service) Hold(ctx context.Context, userID, eventID string, seatIDs []st
 	if err != nil {
 		return domain.Hold{}, err
 	}
-	now := s.clock.Now()
+	// Stored timestamps keep microseconds, so this response must too, or a replay of it would differ.
+	now := s.clock.Now().Truncate(time.Microsecond)
 	var result domain.Hold
 	err = s.store.InTx(ctx, func(tx Tx) error {
 		old, err := tx.LockLiveOrActiveHold(eventID, userID)
