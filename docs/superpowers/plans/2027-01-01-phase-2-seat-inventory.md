@@ -60,7 +60,7 @@
     - a different request under the same key → VALIDATION "Idempotency key reused with a different request".
   - Fencing: seats are freed only `WHERE hold_id=$1 AND status='HELD'`. A non-owner or unknown hold → NOT_FOUND.
   - A conflict returns CONFLICT "Seats are no longer available" with `details.unavailableSeatIds` (sorted).
-- Lock order is always the hold row(s) first, then seat rows sorted by `seat_id`. A deadlock (`40P01`), a serialization failure (`40001`) or a unique violation on the one-live-hold index (`23505`) gets **one** transaction retry.
+- Lock order is always the per-(event, user) advisory lock (Hold only), then the hold row(s), then seat rows sorted by `seat_id`. A deadlock (`40P01`), a serialization failure (`40001`) or a unique violation (`23505`) on `holds_one_active` or `holds_user_idempotency_key` gets **one** transaction retry.
 - Ports: seat-inventory gRPC `50053`, HTTP health `4003`. Gateway env `INVENTORY_GRPC_URL`. Database and role are both `inventory`, with the password in `INVENTORY_DB_PASSWORD` in the root `.env`.
 - Sweeper defaults: `SWEEP_INTERVAL=5s`, `SWEEP_BATCH=100`, using `FOR UPDATE SKIP LOCKED`.
 - Gateway routes:
@@ -273,15 +273,16 @@
   - `Sweep(ctx, limit int) (int, error)`;
   - `RunSweeper(ctx, interval time.Duration, limit int, log *slog.Logger)`, which ticks until ctx is done.
 - `Hold` algorithm (in `InTx`; every step is from the spec §5.3):
-  1. `ensureMaterialized`, outside the tx.
-  2. `ValidateRequest`.
-  3. `HoldByKey`: same request + Live → return it; same request not Live → Conflict `details.holdStatus`; different → Validation.
+  1. `ValidateRequest`, outside the tx, so an invalid request never calls catalog.
+  2. `ensureMaterialized`, outside the tx.
+  3. In the tx: `LockUser(eventID, userID)` first, a per-(event, user) advisory lock that serializes one user's concurrent Holds.
   4. `old := LockLiveOrActiveHold`.
   5. `LockSeats(union(requested, old.SeatIDs) sorted)`.
-  6. `Decide(requested, lockedRequested, old.ID)`.
-  7. If old: `FreeSeats(old.ID)` and `SetHoldStatus(old.ID, Released | Expired-if-past)`.
-  8. `deadline := policy.Deadline(now, old)`.
-  9. `TakeSeats` and `InsertHold`.
+  6. `HoldByKey`, after the seat locks: same request + Live → return it; same request not Live → Conflict `details.holdStatus`; different → Validation.
+  7. `Decide(requested, lockedRequested, old.ID)`.
+  8. If old: `FreeSeats(old.ID)` and `SetHoldStatus(old.ID, Released | Expired-if-past)`.
+  9. `deadline := policy.Deadline(now, old)`.
+  10. `TakeSeats` and `InsertHold`.
 - `Release`: `LockHold` → not found or `ReleasableBy` error → NotFound; if not Active → nil; else `FreeSeats` and `SetHoldStatus(Released)`.
 - `Sweep`: `LockExpired` → for each hold, `FreeSeats` and `SetHoldStatus(Expired)`.
 
@@ -329,7 +330,7 @@
     - `unique (user_id, idempotency_key)`;
     - `create unique index holds_one_active on holds(event_id, user_id) where status='ACTIVE'`;
     - `create index holds_active_expiry on holds(expires_at) where status='ACTIVE'`.
-- `InTx` uses READ COMMITTED and retries the whole function once on `40P01`, `40001`, or `23505` with constraint `holds_one_active`. `LockSeats` is `SELECT … WHERE event_id=$1 AND seat_id = ANY($2) ORDER BY seat_id FOR UPDATE`.
+- `InTx` uses READ COMMITTED and retries the whole function once on `40P01`, `40001`, or `23505` with constraint `holds_one_active` or `holds_user_idempotency_key`. `LockUser` is `SELECT pg_advisory_xact_lock(hashtextextended($1 || ':' || $2, 0))`. `LockSeats` is `SELECT … WHERE event_id=$1 AND seat_id = ANY($2) ORDER BY seat_id FOR UPDATE`.
 
 - [ ] **Step 1: Write the failing integration tests.**
   - `store_test.go` runs the Task 5 behaviours end to end against Postgres: materialize idempotency, hold/release, idempotent retry, replacement deadline, non-owner release, and sweeper expiry.
@@ -505,5 +506,5 @@
 - [ ] **Step 2:** `make e2e` → it passes twice in a row. Paste both tails.
 - [ ] **Step 3: Exit check evidence, pasted into the report.**
   - `go test -race -count=3 -run 'TestRace_' ./services/seat-inventory/...` → `ok`.
-  - Grafana Tempo (`localhost:3000`) has a trace for `POST /events/:id/holds` spanning api-gateway → seat-inventory → pg, and the first hold of a fresh event also shows the catalog `GetEventLayout` span. Give the trace ID and the span list, taken from the Tempo API or the UI.
+  - Grafana Tempo (`localhost:3000`) has a trace for `POST /events/:id/holds` spanning api-gateway → seat-inventory → pg, and the first touch of a fresh event (`GetAvailability` or Hold; the page loads availability first, so usually `GetAvailability`) shows the catalog `GetEventLayout` span. Give the trace ID and the span list, taken from the Tempo API or the UI.
 - [ ] **Step 4: Commit** `test(e2e): two buyers race for the same seats`.

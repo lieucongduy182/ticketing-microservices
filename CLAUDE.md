@@ -27,7 +27,7 @@ Every phase starts from a plan in `docs/superpowers/plans`. Follow the plan; fla
 - IDs are UUIDv7 strings.
 - Access token: RS256 JWT, 15 min, `iss=ticketing-identity`, `aud=ticketing`, claims `sub`, `role`.
 - Refresh token: opaque, 7 days, stored as SHA-256 hash, rotated on every use.
-- Per-account seat cap default 6 (UI selection only for now).
+- Per-account seat cap default 6: enforced server-side by seat-inventory (`HOLD_SEAT_CAP`) and in the UI selection.
 - UI copy is English; prices formatted as VND (`vi-VN`).
 
 ## Commands

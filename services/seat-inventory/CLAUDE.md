@@ -13,6 +13,8 @@ Go service: seat availability, holds, release, expiry sweeper. gRPC `ticketing.i
 - I6: the cap (`HOLD_SEAT_CAP`, default 6) is enforced in `Policy.ValidateRequest`, not only in the UI.
 - One ACTIVE hold per (event, user), backed by a partial unique index; a new hold replaces the old one atomically.
 - A replacement keeps the replaced hold's `expires_at` (`Policy.Deadline`); only a fresh hold gets `now + HOLD_TTL`.
+- A user's concurrent Holds for one event serialize on a per-(event, user) advisory lock (`Tx.LockUser`), taken first in Hold only.
+- The caller is whoever `x-user-id` says: the api-gateway sets it from the verified JWT. Trust holds only in-cluster; mTLS is a later CR.
 
 ## Commands
 - `make go-test` / `make go-lint` (repo root; modules come from `go.work`)
