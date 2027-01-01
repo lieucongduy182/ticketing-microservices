@@ -28,11 +28,21 @@ const send = (path: string, init: RequestInit = {}) =>
     },
   });
 
-// Concurrent 401s share one refresh: the refresh token rotates, so a second parallel call would look like reuse.
+const postRefresh = async () => (await send('/auth/refresh', { method: 'POST' })).ok;
+
+// Another tab may have rotated the shared cookie while this one waited for the lock: check the session first,
+// because refreshing with the old token would look like token reuse and revoke every session.
+const refreshUnderLock = async () => ((await send('/auth/me')).ok ? true : postRefresh());
+
+const refreshOnce = () =>
+  typeof navigator !== 'undefined' && navigator.locks
+    ? navigator.locks.request('auth-refresh', refreshUnderLock)
+    : postRefresh();
+
+// Concurrent 401s in one tab share one refresh: the refresh token rotates, so a second parallel call would look like reuse.
 let refreshing: Promise<boolean> | null = null;
 export const refresh = () =>
-  (refreshing ??= send('/auth/refresh', { method: 'POST' })
-    .then((r) => r.ok)
+  (refreshing ??= refreshOnce()
     .catch(() => false)
     .finally(() => {
       refreshing = null;

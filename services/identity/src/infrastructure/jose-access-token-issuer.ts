@@ -1,11 +1,10 @@
+import { TOKEN_AUDIENCE, TOKEN_ISSUER } from '@ticketing/contracts';
 import { createPublicKey } from 'node:crypto';
 import { exportJWK, importPKCS8, type JSONWebKeySet, type CryptoKey, SignJWT } from 'jose';
 import type { AccessTokenIssuer } from '../application/ports.js';
 import type { Role } from '../domain/user.js';
 
 const ALG = 'RS256';
-export const ISSUER = 'ticketing-identity';
-export const AUDIENCE = 'ticketing';
 
 export class JoseAccessTokenIssuer implements AccessTokenIssuer {
   private key?: Promise<CryptoKey>;
@@ -20,8 +19,8 @@ export class JoseAccessTokenIssuer implements AccessTokenIssuer {
     const token = await new SignJWT({ role: c.role })
       .setProtectedHeader({ alg: ALG, kid: this.opts.kid })
       .setSubject(c.sub)
-      .setIssuer(ISSUER)
-      .setAudience(AUDIENCE)
+      .setIssuer(TOKEN_ISSUER)
+      .setAudience(TOKEN_AUDIENCE)
       .setIssuedAt()
       .setExpirationTime(`${expiresInSeconds}s`)
       .sign(await (this.key ??= importPKCS8(this.opts.privateKeyPem, ALG)));

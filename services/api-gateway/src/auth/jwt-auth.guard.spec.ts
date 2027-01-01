@@ -97,6 +97,16 @@ describe('JwtAuthGuard', () => {
           .setExpirationTime('5m')
           .sign(new TextEncoder().encode('0123456789abcdef0123456789abcdef')),
     ],
+    [
+      'no exp claim',
+      () =>
+        new SignJWT({ role: 'ADMIN' })
+          .setProtectedHeader({ alg: 'RS256', kid: 'k1' })
+          .setSubject('user-1')
+          .setIssuer(ISS)
+          .setAudience(AUD)
+          .sign(privateKey),
+    ],
     ['malformed', async () => 'not.a.jwt'],
   ])('rejects %s with 401', async (_name, make) => {
     await expect(

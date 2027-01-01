@@ -8,6 +8,7 @@ import {
   UnauthorizedException,
 } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
+import { TOKEN_AUDIENCE, TOKEN_ISSUER } from '@ticketing/contracts';
 import { errors, jwtVerify, type JWTVerifyGetKey } from 'jose';
 import { IS_PUBLIC } from '@ticketing/platform';
 import { type AppRole, type AuthUser, ROLES } from './decorators.js';
@@ -16,8 +17,6 @@ import { type AppRole, type AuthUser, ROLES } from './decorators.js';
 export const JWKS = Symbol('JWKS');
 
 export const ACCESS_COOKIE = 'access_token';
-const ISSUER = 'ticketing-identity';
-const AUDIENCE = 'ticketing';
 
 interface AuthRequest {
   headers: { authorization?: string };
@@ -68,8 +67,10 @@ export class JwtAuthGuard implements CanActivate {
     try {
       const { payload } = await jwtVerify(token, this.keys, {
         algorithms: ['RS256'],
-        issuer: ISSUER,
-        audience: AUDIENCE,
+        issuer: TOKEN_ISSUER,
+        audience: TOKEN_AUDIENCE,
+        // jose only checks exp when present; a token that never expires must not pass.
+        requiredClaims: ['exp'],
       });
       if (!payload.sub || (payload.role !== 'BUYER' && payload.role !== 'ADMIN'))
         throw new UnauthorizedException();

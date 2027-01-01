@@ -5,6 +5,7 @@
     "lint": { "dependsOn": ["^build"] },
     "typecheck": { "dependsOn": ["^build"] },
     "test": { "dependsOn": ["^build"] },
+    "@ticketing/contracts#test": { "dependsOn": ["build"] },
     "test:int": { "dependsOn": ["^build"], "cache": false },
     "dev": { "cache": false, "persistent": true }
   }

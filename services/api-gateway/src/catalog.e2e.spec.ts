@@ -255,7 +255,17 @@ describe('catalog routes (stubbed catalog client)', () => {
       expect(catalog.createEvent).not.toHaveBeenCalled();
     });
 
-    it.each(['1.5', '', '-1', '+5', '1e3', '12 '])('rejects priceVnd %j with 400', async (p) => {
+    it.each([
+      '1.5',
+      '',
+      '-1',
+      '+5',
+      '1e3',
+      '12 ',
+      '007',
+      '18446744073709551617',
+      '9223372036854775808',
+    ])('rejects priceVnd %j with 400', async (p) => {
       const res = await http()
         .post('/admin/events')
         .set('Authorization', await asAdmin())

@@ -10,6 +10,7 @@ import {
   UnauthorizedException,
   UseGuards,
 } from '@nestjs/common';
+import { status } from '@grpc/grpc-js';
 import { SkipThrottle, ThrottlerGuard } from '@nestjs/throttler';
 import {
   type AuthTokens,
@@ -17,19 +18,21 @@ import {
   Role,
   type User,
 } from '@ticketing/contracts/identity/v1';
-import { ENV, ZodValidationPipe } from '@ticketing/platform';
+import { ENV, Public, ZodValidationPipe } from '@ticketing/platform';
 import type { Request, Response } from 'express';
 import { firstValueFrom } from 'rxjs';
 import { z } from 'zod';
 import type { GatewayEnv } from '../env.js';
 import { clearAuthCookies, REFRESH_COOKIE, setAuthCookies } from './auth-cookies.js';
-import { Public } from '@ticketing/platform';
 import { type AppRole, type AuthUser, CurrentUser } from './decorators.js';
 
 export const IDENTITY_CLIENT = Symbol('IDENTITY_CLIENT');
 
 const credentials = z.object({ email: z.email(), password: z.string().min(1) });
 type Credentials = z.infer<typeof credentials>;
+
+// identity answered and said no (as opposed to being unreachable).
+const isRejection = (e: unknown) => (e as { code?: unknown } | null)?.code === status.UNAUTHENTICATED;
 
 const toAppRole = (r: Role): AppRole => (r === Role.ROLE_ADMIN ? 'ADMIN' : 'BUYER');
 
@@ -75,7 +78,13 @@ export class AuthController {
       REFRESH_COOKIE
     ];
     if (!refreshToken) throw new UnauthorizedException();
-    return this.reply(res, await firstValueFrom(this.identity.refresh({ refreshToken })));
+    try {
+      return this.reply(res, await firstValueFrom(this.identity.refresh({ refreshToken })));
+    } catch (e) {
+      // Only a rejection clears: identity being down must not log the user out. Dead cookies would loop /me 401 → /refresh 401.
+      if (isRejection(e)) clearAuthCookies(res, this.env.COOKIE_SECURE);
+      throw e;
+    }
   }
 
   @Public()

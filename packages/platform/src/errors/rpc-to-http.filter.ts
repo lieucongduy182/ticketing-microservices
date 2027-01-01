@@ -73,6 +73,8 @@ export class RpcToHttpExceptionFilter implements ExceptionFilter {
     // Without a generic message the status came from a real gRPC error, so `details` exists.
     const message = generic ?? (exception as GrpcError).details;
     const details = generic ? undefined : detailsOf(exception);
-    res.status(httpStatus).json({ error: { code: status[code], message, ...(details !== undefined && { details }) } });
+    res
+      .status(httpStatus)
+      .json({ error: { code: status[code], message, ...(details !== undefined && { details }) } });
   }
 }

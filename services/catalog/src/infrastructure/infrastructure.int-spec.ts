@@ -109,6 +109,17 @@ describe('DrizzleEventRepository', () => {
     expect(listed).toContain(pub.id);
     expect(listed).not.toContain(draft.id);
   });
+
+  it('listPublished leaves out events that already started', async () => {
+    const v = newVenue('hall-5b');
+    await venues.insertIfAbsent(v);
+    const past = new Date('2020-06-01T19:00:00Z');
+    const old = Event.create({ id: ids.next(), venue: v, name: 'Old show', startsAt: past, now: new Date('2020-01-01T00:00:00Z') });
+    for (const s of v.sections) old.setPrice(s.id, 100n);
+    old.publish(now);
+    await events.insert(old);
+    expect((await events.listPublished()).map((x) => x.id)).not.toContain(old.id);
+  });
 });
 
 describe('DrizzleLayoutQuery', () => {

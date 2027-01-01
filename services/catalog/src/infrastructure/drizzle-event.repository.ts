@@ -1,4 +1,4 @@
-import { asc, eq, inArray } from 'drizzle-orm';
+import { and, asc, eq, gt, inArray, sql } from 'drizzle-orm';
 import type { EventRepository } from '../application/ports.js';
 import { Event } from '../domain/event.js';
 import { eventPrices, events, sections, type CatalogDb } from './db/schema.js';
@@ -40,7 +40,7 @@ export class DrizzleEventRepository implements EventRepository {
     const rows = await this.db
       .select()
       .from(events)
-      .where(eq(events.status, 'PUBLISHED'))
+      .where(and(eq(events.status, 'PUBLISHED'), gt(events.startsAt, sql`now()`)))
       .orderBy(asc(events.startsAt), asc(events.id));
     return this.hydrate(rows);
   }

@@ -9,7 +9,11 @@ describe('apiFetch', () => {
   const fetchMock = vi.fn<typeof fetch>();
   const calls = () => fetchMock.mock.calls.map(([url]) => String(url).replace(/^https?:\/\/[^/]+/, ''));
 
-  beforeEach(() => vi.stubGlobal('fetch', fetchMock));
+  // No Web Locks API (SSR, older browsers): refresh falls back to a plain POST.
+  beforeEach(() => {
+    vi.stubGlobal('fetch', fetchMock);
+    vi.stubGlobal('navigator', {});
+  });
   afterEach(() => {
     fetchMock.mockReset();
     vi.unstubAllGlobals();
@@ -82,5 +86,33 @@ describe('apiFetch', () => {
   it('resolves a 204 to undefined', async () => {
     fetchMock.mockResolvedValueOnce(json(204));
     await expect(apiFetch('/auth/logout', { method: 'POST' })).resolves.toBeUndefined();
+  });
+});
+
+describe('refresh across tabs (Web Locks)', () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it('a tab that waited for the lock sees the rotated session and does not refresh again', async () => {
+    let queue: Promise<unknown> = Promise.resolve();
+    vi.stubGlobal('navigator', {
+      locks: { request: (_name: string, cb: () => Promise<boolean>) => (queue = queue.then(cb, cb)) },
+    });
+    let sessionFresh = false;
+    let refreshCalls = 0;
+    vi.stubGlobal('fetch', async (url: string) => {
+      if (url.endsWith('/auth/me')) return sessionFresh ? json(200, {}) : unauthorized();
+      refreshCalls += 1;
+      sessionFresh = true;
+      return json(200, {});
+    });
+
+    vi.resetModules();
+    const tabA = await import('./api.js');
+    vi.resetModules();
+    const tabB = await import('./api.js');
+    expect(tabA.refresh).not.toBe(tabB.refresh);
+
+    await expect(Promise.all([tabA.refresh(), tabB.refresh()])).resolves.toEqual([true, true]);
+    expect(refreshCalls).toBe(1);
   });
 });

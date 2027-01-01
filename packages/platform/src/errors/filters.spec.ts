@@ -50,6 +50,20 @@ describe('DomainToRpcExceptionFilter', () => {
       message: 'Internal error',
     });
   });
+
+  it('logs a failed query without its bound params', async () => {
+    const logged = vi.spyOn(Logger.prototype, 'error').mockImplementation(() => undefined);
+    const queryError = Object.assign(
+      new Error('Failed query: select 1 from users where email = $1\nparams: victim@example.com'),
+      { query: 'select 1 from users where email = $1', cause: Object.assign(new Error('connection lost'), { code: '08006' }) },
+    );
+    await rpcErrorOf(queryError);
+    const output = JSON.stringify(logged.mock.calls);
+    expect(output).not.toContain('victim@example.com');
+    expect(output).toContain('connection lost');
+    expect(output).toContain('select 1 from users where email = $1');
+    logged.mockRestore();
+  });
 });
 
 const httpReply = (exception: unknown) => {

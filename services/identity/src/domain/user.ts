@@ -18,7 +18,7 @@ export class User extends AggregateRoot {
     return new User(p.id, p.email, p.passwordHash, p.role ?? 'BUYER', p.now);
   }
 
-  /** Rebuild from persistence (Task 8 mapper). */
+  /** Rebuild from persistence. */
   static restore(p: { id: string; email: Email; passwordHash: string; role: Role; createdAt: Date }): User {
     return new User(p.id, p.email, p.passwordHash, p.role, p.createdAt);
   }

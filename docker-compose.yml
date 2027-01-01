@@ -6,7 +6,7 @@ services:
       IDENTITY_DB_PASSWORD: ${IDENTITY_DB_PASSWORD:?set in .env}
       CATALOG_DB_PASSWORD: ${CATALOG_DB_PASSWORD:?set in .env}
     ports:
-      - "${POSTGRES_HOST_PORT:-5433}:5432"
+      - "127.0.0.1:${POSTGRES_HOST_PORT:-5433}:5432"
     volumes:
       - pgdata:/var/lib/postgresql/data
       - ./infra/postgres/init.sql:/docker-entrypoint-initdb.d/init.sql:ro
@@ -19,13 +19,14 @@ services:
   lgtm:
     image: grafana/otel-lgtm:latest
     ports:
-      - "3000:3000"
-      - "4318:4318"
+      - "127.0.0.1:3000:3000"
+      - "127.0.0.1:4318:4318"
     volumes:
       - lgtmdata:/data
 
   identity:
     profiles: [apps]
+    restart: unless-stopped
     build:
       context: .
       dockerfile: docker/node-service.Dockerfile
@@ -37,8 +38,8 @@ services:
       JWT_PRIVATE_KEY_PEM: ${JWT_PRIVATE_KEY_PEM:?run make keys}
       JWT_KID: ${JWT_KID:?run make keys}
     ports:
-      - "4001:4001"
-      - "50051:50051"
+      - "127.0.0.1:4001:4001"
+      - "127.0.0.1:50051:50051"
     depends_on:
       postgres: { condition: service_healthy }
     healthcheck:
@@ -49,6 +50,7 @@ services:
 
   catalog:
     profiles: [apps]
+    restart: unless-stopped
     build:
       context: .
       dockerfile: docker/node-service.Dockerfile
@@ -58,8 +60,8 @@ services:
       DATABASE_URL: postgres://catalog:${CATALOG_DB_PASSWORD:?set in .env}@postgres:5432/catalog
       OTEL_EXPORTER_OTLP_ENDPOINT: http://lgtm:4318
     ports:
-      - "4002:4002"
-      - "50052:50052"
+      - "127.0.0.1:4002:4002"
+      - "127.0.0.1:50052:50052"
     depends_on:
       postgres: { condition: service_healthy }
     healthcheck:
@@ -70,6 +72,7 @@ services:
 
   api-gateway:
     profiles: [apps]
+    restart: unless-stopped
     build:
       context: .
       dockerfile: docker/node-service.Dockerfile
@@ -81,7 +84,7 @@ services:
       IDENTITY_JWKS_URL: http://identity:4001/.well-known/jwks.json
       OTEL_EXPORTER_OTLP_ENDPOINT: http://lgtm:4318
     ports:
-      - "4000:4000"
+      - "127.0.0.1:4000:4000"
     depends_on:
       identity: { condition: service_healthy }
       catalog: { condition: service_healthy }
@@ -93,6 +96,7 @@ services:
 
   web:
     profiles: [apps]
+    restart: unless-stopped
     build:
       context: .
       dockerfile: docker/web.Dockerfile
@@ -101,7 +105,7 @@ services:
     environment:
       API_INTERNAL_URL: http://api-gateway:4000
     ports:
-      - "3001:3001"
+      - "127.0.0.1:3001:3001"
     depends_on:
       api-gateway: { condition: service_healthy }
 

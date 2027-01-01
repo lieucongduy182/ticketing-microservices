@@ -158,6 +158,23 @@ describe('auth endpoints (stubbed identity client)', () => {
     expect(res.headers['set-cookie']).toHaveLength(2);
   });
 
+  it('a rejected refresh clears both cookies; identity being down does not', async () => {
+    identity.refresh.mockReturnValueOnce(throwError(() => serviceError(status.UNAUTHENTICATED, 'Invalid refresh token')));
+    const rejected = await request(app.getHttpServer())
+      .post('/auth/refresh')
+      .set('Cookie', 'refresh_token=dead');
+    expect(rejected.status).toBe(401);
+    expect(cookiesOf(rejected)).toMatch(/access_token=;/);
+    expect(cookiesOf(rejected)).toMatch(/refresh_token=;.*Path=\/auth/);
+
+    identity.refresh.mockReturnValueOnce(throwError(() => serviceError(status.UNAVAILABLE, 'down')));
+    const down = await request(app.getHttpServer())
+      .post('/auth/refresh')
+      .set('Cookie', 'refresh_token=alive');
+    expect(down.status).toBe(503);
+    expect(down.headers['set-cookie']).toBeUndefined();
+  });
+
   it('refresh without a cookie is 401', async () => {
     const res = await request(app.getHttpServer()).post('/auth/refresh');
     expect(res.status).toBe(401);

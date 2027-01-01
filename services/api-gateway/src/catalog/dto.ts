@@ -2,7 +2,12 @@ import { z } from 'zod';
 
 export const uuidParam = z.uuid();
 
-const priceVnd = z.string().regex(/^\d+$/, 'priceVnd must be a digit string');
+const INT64_MAX = 9223372036854775807n;
+
+// The gRPC client wraps int64 strings modulo 2^64, so an oversized price must be rejected here.
+const priceVnd = z
+  .string()
+  .refine((v) => /^[1-9]\d{0,18}$/.test(v) && BigInt(v) <= INT64_MAX, 'priceVnd must be a positive int64 integer without leading zeros');
 
 export const createEventBody = z.object({
   venueId: z.uuid(),

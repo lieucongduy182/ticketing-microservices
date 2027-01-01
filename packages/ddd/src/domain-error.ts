@@ -4,6 +4,7 @@ export class DomainError extends Error {
   constructor(
     readonly code: DomainErrorCode,
     message: string,
+    /** Sent to clients (gRPC metadata x-error-details, then the HTTP error envelope): keep it client-safe. */
     readonly details?: Record<string, unknown>,
   ) {
     super(message);

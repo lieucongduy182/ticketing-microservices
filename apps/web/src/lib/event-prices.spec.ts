@@ -8,8 +8,8 @@ const sections = [
 ];
 
 describe('isValidPrice', () => {
-  it.each(['1', '1000000', '90'])('accepts %s', (v) => expect(isValidPrice(v)).toBe(true));
-  it.each(['', '0', '007', '1.5', '-1', 'a1'])('rejects %j', (v) => expect(isValidPrice(v)).toBe(false));
+  it.each(['1', '1000000', '90', '9223372036854775807'])('accepts %s', (v) => expect(isValidPrice(v)).toBe(true));
+  it.each(['', '0', '007', '1.5', '-1', 'a1', '9223372036854775808', '18446744073709551617'])('rejects %j', (v) => expect(isValidPrice(v)).toBe(false));
 });
 
 describe('unpricedCodes', () => {

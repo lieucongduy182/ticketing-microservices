@@ -1,9 +1,23 @@
-import { type DynamicModule, Global, Inject, Module, type OnApplicationShutdown } from '@nestjs/common';
+import {
+  type DynamicModule,
+  Global,
+  Inject,
+  Logger,
+  Module,
+  type OnApplicationShutdown,
+} from '@nestjs/common';
 import { drizzle, type NodePgDatabase } from 'drizzle-orm/node-postgres';
 import pg from 'pg';
 
 export const DB = Symbol('DB');
 const POOL = Symbol('PG_POOL');
+
+/** Idle clients emit 'error' through the pool when Postgres restarts; without a listener that crashes the process. */
+export const createPool = (connectionString: string): pg.Pool => {
+  const pool = new pg.Pool({ connectionString });
+  pool.on('error', (err) => new Logger('PgPool').error(`Idle client error: ${err.message}`));
+  return pool;
+};
 
 export type Database<S extends Record<string, unknown>> = NodePgDatabase<S>;
 
@@ -16,7 +30,7 @@ export class DatabaseModule implements OnApplicationShutdown {
     return {
       module: DatabaseModule,
       providers: [
-        { provide: POOL, useFactory: () => new pg.Pool({ connectionString: opts.url }) },
+        { provide: POOL, useFactory: () => createPool(opts.url) },
         { provide: DB, inject: [POOL], useFactory: (pool: pg.Pool) => drizzle(pool, { schema: opts.schema }) },
       ],
       exports: [DB],
