@@ -4,7 +4,7 @@ Go service: seat availability, holds, release, expiry sweeper. gRPC `ticketing.i
 
 ## Layers (enforced by depguard: `make go-lint`)
 - `internal/domain`: pure hold rules (`Policy`, `Hold`, `Seat`, `Decide`). Imports only the standard library and `platform-go/domainerr`.
-- `internal/application`: use cases and ports (`SeatHoldStore`, `LayoutSource`). Never imports infrastructure, interface, pgx, grpc or otel.
+- `internal/application`: use cases and ports (`Store`, `LayoutSource`). Never imports infrastructure, interface, pgx, grpc or otel.
 - `internal/infrastructure`: pgx store, catalog client. `internal/interface`: gRPC handlers.
 
 ## Hold invariants
