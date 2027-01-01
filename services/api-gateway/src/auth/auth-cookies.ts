@@ -27,7 +27,7 @@ export function setAuthCookies(res: Response, r: CookieTokens, secure: boolean):
   });
 }
 
-export function clearAuthCookies(res: Response): void {
-  res.clearCookie(ACCESS_COOKIE, accessOptions(false));
-  res.clearCookie(REFRESH_COOKIE, refreshOptions(false));
+export function clearAuthCookies(res: Response, secure: boolean): void {
+  res.clearCookie(ACCESS_COOKIE, accessOptions(secure));
+  res.clearCookie(REFRESH_COOKIE, refreshOptions(secure));
 }

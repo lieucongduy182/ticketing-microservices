@@ -29,6 +29,14 @@ const tokenOf = (req: AuthRequest): string | undefined => {
   return scheme === 'Bearer' && bearer ? bearer : req.cookies?.[ACCESS_COOKIE];
 };
 
+// The token may be fine when we could not fetch identity's keys, so that is 503, not 401. jose throws
+// a bare JOSEError for a non-200 JWKS response and a plain TypeError for a network failure.
+const isKeyRetrievalFailure = (e: unknown): boolean =>
+  !(e instanceof errors.JOSEError) ||
+  e.constructor === errors.JOSEError ||
+  e instanceof errors.JWKSTimeout ||
+  e instanceof errors.JWKSInvalid;
+
 @Injectable()
 export class JwtAuthGuard implements CanActivate {
   constructor(
@@ -64,9 +72,7 @@ export class JwtAuthGuard implements CanActivate {
       return { id: payload.sub, role: payload.role };
     } catch (e) {
       if (e instanceof UnauthorizedException) throw e;
-      // Identity's JWKS endpoint unreachable: the token may be fine, we just can't tell.
-      if (e instanceof errors.JWKSTimeout || !(e instanceof errors.JOSEError))
-        throw new ServiceUnavailableException();
+      if (isKeyRetrievalFailure(e)) throw new ServiceUnavailableException();
       throw new UnauthorizedException();
     }
   }

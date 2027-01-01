@@ -1,6 +1,18 @@
-import { ForbiddenException, UnauthorizedException, type ExecutionContext } from '@nestjs/common';
+import {
+  ForbiddenException,
+  ServiceUnavailableException,
+  UnauthorizedException,
+  type ExecutionContext,
+} from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
-import { createLocalJWKSet, exportJWK, generateKeyPair, SignJWT, type CryptoKey } from 'jose';
+import {
+  createLocalJWKSet,
+  errors,
+  exportJWK,
+  generateKeyPair,
+  SignJWT,
+  type CryptoKey,
+} from 'jose';
 import { Public, Roles } from './decorators.js';
 import { JwtAuthGuard } from './jwt-auth.guard.js';
 
@@ -21,12 +33,19 @@ const jwks = createLocalJWKSet({
 const guard = new JwtAuthGuard(new Reflector(), jwks);
 
 const sign = (
-  o: { key?: CryptoKey; kid?: string; aud?: string; exp?: string | number; role?: string } = {},
+  o: {
+    key?: CryptoKey;
+    kid?: string;
+    aud?: string;
+    iss?: string;
+    exp?: string | number;
+    role?: string;
+  } = {},
 ) =>
   new SignJWT({ role: o.role ?? 'BUYER' })
     .setProtectedHeader({ alg: 'RS256', kid: o.kid ?? 'k1' })
     .setSubject('user-1')
-    .setIssuer(ISS)
+    .setIssuer(o.iss ?? ISS)
     .setAudience(o.aud ?? AUD)
     .setIssuedAt()
     .setExpirationTime(o.exp ?? '5m')
@@ -65,6 +84,18 @@ describe('JwtAuthGuard', () => {
     ['tampered signature', () => sign({ key: otherKey })],
     ['unknown kid', () => sign({ kid: 'nope' })],
     ['wrong audience', () => sign({ aud: 'someone-else' })],
+    ['wrong issuer', () => sign({ iss: 'someone-else' })],
+    [
+      'HS256 signed with a secret',
+      () =>
+        new SignJWT({ role: 'ADMIN' })
+          .setProtectedHeader({ alg: 'HS256', kid: 'k1' })
+          .setSubject('user-1')
+          .setIssuer(ISS)
+          .setAudience(AUD)
+          .setExpirationTime('5m')
+          .sign(new TextEncoder().encode('0123456789abcdef0123456789abcdef')),
+    ],
     ['malformed', async () => 'not.a.jwt'],
   ])('rejects %s with 401', async (_name, make) => {
     await expect(
@@ -88,5 +119,21 @@ describe('JwtAuthGuard', () => {
     await expect(
       guard.canActivate(contextFor('adminOnly', bearer(await sign({ role: 'ADMIN' })))),
     ).resolves.toBe(true);
+  });
+
+  it.each([
+    ['a network failure (TypeError)', () => new TypeError('fetch failed')],
+    ['a JWKS timeout', () => new errors.JWKSTimeout()],
+    [
+      'a non-200 JWKS response',
+      () => new errors.JOSEError('Expected 200 OK from the JSON Web Key Set HTTP response'),
+    ],
+  ])('answers 503, not 401, when the keys cannot be fetched: %s', async (_name, fail) => {
+    const broken = new JwtAuthGuard(new Reflector(), async () => {
+      throw fail();
+    });
+    await expect(
+      broken.canActivate(contextFor('protected', bearer(await sign()))),
+    ).rejects.toBeInstanceOf(ServiceUnavailableException);
   });
 });

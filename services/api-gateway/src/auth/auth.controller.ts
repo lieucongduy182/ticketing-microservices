@@ -10,7 +10,7 @@ import {
   UnauthorizedException,
   UseGuards,
 } from '@nestjs/common';
-import { Throttle, ThrottlerGuard } from '@nestjs/throttler';
+import { ThrottlerGuard } from '@nestjs/throttler';
 import {
   type AuthTokens,
   type IdentityServiceClient,
@@ -38,7 +38,6 @@ const toUser = ({ user }: AuthTokens) => {
 
 @Controller('auth')
 @UseGuards(ThrottlerGuard)
-@Throttle({ default: { limit: 10, ttl: 60_000 } })
 export class AuthController {
   constructor(
     @Inject(IDENTITY_CLIENT) private readonly identity: IdentityServiceClient,
@@ -82,8 +81,9 @@ export class AuthController {
     const refreshToken = (req.cookies as Record<string, string | undefined> | undefined)?.[
       REFRESH_COOKIE
     ];
+    // Clear first: the user must end up logged out even when identity is down or rejects the token.
+    clearAuthCookies(res, this.env.COOKIE_SECURE);
     if (refreshToken) await firstValueFrom(this.identity.logout({ refreshToken }));
-    clearAuthCookies(res);
   }
 
   @Get('me')

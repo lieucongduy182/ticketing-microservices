@@ -159,14 +159,69 @@ describe('auth endpoints (stubbed identity client)', () => {
     expect(res.body.error.code).toBe('UNAUTHENTICATED');
   });
 
-  it('rate-limits /auth/* at 10 requests per minute per IP', async () => {
-    const codes: number[] = [];
-    for (let i = 0; i < 12; i++) {
-      codes.push(
-        (await request(app.getHttpServer()).post('/auth/login').send({ email: 'x' })).status,
-      );
+  it('logout still clears both cookies when identity is unavailable', async () => {
+    identity.logout.mockReturnValue(throwError(() => serviceError(status.UNAVAILABLE, 'down')));
+    const res = await request(app.getHttpServer())
+      .post('/auth/logout')
+      .set('Cookie', 'refresh_token=old');
+    expect(res.status).toBe(503);
+    expect(cookiesOf(res)).toMatch(/access_token=;/);
+    expect(cookiesOf(res)).toMatch(/refresh_token=;.*Path=\/auth/);
+  });
+});
+
+describe('COOKIE_SECURE', () => {
+  const login = async (secure: 'true' | 'false') => {
+    const stub = {
+      login: () => of(tokens),
+      logout: () => of({}),
+    } as unknown as IdentityServiceClient;
+    const app = await start(
+      AppModule.forRoot({ ...env, COOKIE_SECURE: secure === 'true' }, [
+        { provide: IDENTITY_CLIENT, useValue: stub },
+      ]),
+    );
+    try {
+      const body = { email: 'a@b.co', password: 'password1' };
+      const res = await request(app.getHttpServer()).post('/auth/login').send(body);
+      const out = await request(app.getHttpServer())
+        .post('/auth/logout')
+        .set('Cookie', 'refresh_token=x');
+      return [
+        ...(res.headers['set-cookie'] as unknown as string[]),
+        ...(out.headers['set-cookie'] as unknown as string[]),
+      ];
+    } finally {
+      await app.close();
     }
-    expect(codes.filter((c) => c === 429).length).toBeGreaterThan(0);
+  };
+
+  it('"false" sets no Secure attribute', async () => {
+    for (const c of await login('false')) expect(c).not.toMatch(/; Secure/);
+  });
+
+  it('"true" sets Secure on set and clear', async () => {
+    const cookies = await login('true');
+    expect(cookies).toHaveLength(4);
+    for (const c of cookies) expect(c).toMatch(/; Secure/);
+  });
+});
+
+describe('throttling', () => {
+  it('allows 10 requests per minute per IP on an /auth endpoint, then 429', async () => {
+    const app = await start(AppModule.forRoot(env));
+    try {
+      const codes: number[] = [];
+      for (let i = 0; i < 11; i++) {
+        codes.push(
+          (await request(app.getHttpServer()).post('/auth/login').send({ email: 'x' })).status,
+        );
+      }
+      expect(codes.slice(0, 10)).toEqual(Array(10).fill(400));
+      expect(codes[10]).toBe(429);
+    } finally {
+      await app.close();
+    }
   });
 });
 
