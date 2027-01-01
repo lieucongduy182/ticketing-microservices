@@ -71,7 +71,7 @@ export function AuthForm({ mode }: { mode: 'login' | 'register' }) {
         </button>
       </form>
       <p>
-        <Link href={copy.other}>{copy.otherText}</Link>
+        <Link href={next === '/' ? copy.other : `${copy.other}?next=${encodeURIComponent(next)}`}>{copy.otherText}</Link>
       </p>
     </>
   );

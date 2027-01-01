@@ -5,7 +5,8 @@ import { ApiError, apiFetch } from '../../lib/api';
 import type { EventLayout, LayoutSeat } from '../../lib/seat-map';
 import { SeatMap } from './seat-map';
 
-vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn() }) }));
+const push = vi.hoisted(() => vi.fn());
+vi.mock('next/navigation', () => ({ useRouter: () => ({ push }) }));
 vi.mock('../../lib/api', async (orig) => ({
   ...(await orig<typeof import('../../lib/api')>()),
   apiFetch: vi.fn(),
@@ -24,6 +25,7 @@ beforeEach(() => {
     throw new Error('unexpected hold');
   };
   api.mockReset();
+  push.mockReset();
   api.mockImplementation(async (path: string, init?: RequestInit) => {
     if (path.endsWith('/availability')) return { seats: availability };
     if (path.endsWith('/holds/me')) {
@@ -37,6 +39,7 @@ beforeEach(() => {
 afterEach(() => {
   cleanup();
   vi.useRealTimers();
+  vi.restoreAllMocks();
 });
 
 const seats = (prefix: string, count: number, y: number): LayoutSeat[] =>
@@ -199,5 +202,80 @@ describe('SeatMap', () => {
       await vi.advanceTimersByTimeAsync(30000);
     });
     expect(count()).toBe(before + 1);
+  });
+
+  it('asks to choose again when a 409 names no known seat', async () => {
+    onHold = () => {
+      throw new ApiError(409, 'ALREADY_EXISTS', 'taken', { unavailableSeatIds: [] });
+    };
+    render(<SeatMap eventId="e1" layout={layout} />);
+    openFirstSection();
+    fireEvent.click(screen.getByLabelText('Row A seat 1'));
+    fireEvent.click(screen.getByRole('button', { name: 'Hold seats' }));
+    await waitFor(() =>
+      expect(screen.getByRole('alert').textContent).toBe('Some seats were just taken. Please choose again.'),
+    );
+  });
+
+  it('goes to login and back when Hold answers 401', async () => {
+    onHold = () => {
+      throw new ApiError(401, 'UNAUTHENTICATED', 'no');
+    };
+    render(<SeatMap eventId="e1" layout={layout} />);
+    openFirstSection();
+    fireEvent.click(screen.getByLabelText('Row A seat 1'));
+    fireEvent.click(screen.getByRole('button', { name: 'Hold seats' }));
+    await waitFor(() => expect(push).toHaveBeenCalledWith('/login?next=/events/e1'));
+  });
+
+  it('says the time keeps running when a hold is replaced', async () => {
+    myHold = { holdId: 'h1', eventId: 'e1', seatIds: ['s1-1'], expiresAt: '', ttlSeconds: 60 };
+    onHold = (body) => ({ ...myHold!, seatIds: body.seatIds });
+    render(<SeatMap eventId="e1" layout={layout} />);
+    openFirstSection();
+    await waitFor(() =>
+      expect(screen.getByLabelText('Row A seat 1').getAttribute('aria-pressed')).toBe('true'),
+    );
+    fireEvent.click(screen.getByLabelText('Row A seat 2'));
+    fireEvent.click(screen.getByRole('button', { name: 'Update hold' }));
+    await waitFor(() =>
+      expect(screen.getByRole('status').textContent).toBe('Seats changed. Your time keeps running.'),
+    );
+  });
+
+  it('drops a selected seat that turns held on a poll', async () => {
+    vi.useFakeTimers();
+    render(<SeatMap eventId="e1" layout={layout} />);
+    openFirstSection();
+    await act(async () => {});
+    fireEvent.click(screen.getByLabelText('Row A seat 1'));
+    expect(within(panel()).getByText('101 · A1')).toBeDefined();
+    availability = [{ seatId: 's1-1', status: 'HELD' }];
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(15000);
+    });
+    expect(within(panel()).queryByText('101 · A1')).toBeNull();
+  });
+
+  it('never runs two reloads at once', async () => {
+    vi.useFakeTimers();
+    let running = 0;
+    let peak = 0;
+    api.mockImplementation(async (path: string) => {
+      if (!path.endsWith('/availability')) throw notFound();
+      running++;
+      peak = Math.max(peak, running);
+      await new Promise((r) => setTimeout(r, 500));
+      running--;
+      return { seats: [] };
+    });
+    render(<SeatMap eventId="e1" layout={layout} />);
+    openFirstSection();
+    fireEvent.click(screen.getByRole('button', { name: /Back to overview/ }));
+    openFirstSection();
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(3000);
+    });
+    expect(peak).toBe(1);
   });
 });

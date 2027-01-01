@@ -1,5 +1,5 @@
 import { useRouter } from 'next/navigation';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { type Dispatch, type SetStateAction, useCallback, useEffect, useRef, useState } from 'react';
 import { ApiError } from '../../lib/api';
 import {
   type Availability,
@@ -7,6 +7,7 @@ import {
   conflictMessage,
   fetchAvailability,
   fetchMyHold,
+  seatState,
   holdSeats,
   releaseHold,
   unavailableSeatIds,
@@ -27,7 +28,7 @@ export function useHolds({
   eventId: string;
   labels: Map<string, string>;
   selected: string[];
-  setSelected: (ids: string[]) => void;
+  setSelected: Dispatch<SetStateAction<string[]>>;
 }) {
   const router = useRouter();
   const [availability, setAvailability] = useState<Availability>(new Map());
@@ -37,18 +38,24 @@ export function useHolds({
   const [error, setError] = useState<string | null>(null);
   const [expired, setExpired] = useState(false);
   const [busy, setBusy] = useState(false);
-  const inFlight = useRef(false);
+  const running = useRef<Promise<void> | null>(null);
+  const again = useRef(false);
   const latest = useRef(0);
   const alive = useRef(true);
   const restored = useRef(false);
 
-  const reload = useCallback(async () => {
+  const load = useCallback(async () => {
     const seq = ++latest.current;
-    inFlight.current = true;
     const [avail, mine] = await Promise.allSettled([fetchAvailability(eventId), fetchMyHold(eventId)]);
-    inFlight.current = false;
     if (!alive.current || seq !== latest.current) return;
-    if (avail.status === 'fulfilled') setAvailability(avail.value);
+    if (avail.status === 'fulfilled') {
+      setAvailability(avail.value);
+      // A seat that turned held/sold under the user must not stay stuck in the selection.
+      if (mine.status === 'fulfilled') {
+        const keep = (id: string) => ['available', 'mine'].includes(seatState(id, avail.value, mine.value));
+        setSelected((prev) => prev.filter(keep));
+      }
+    }
     if (mine.status === 'fulfilled') {
       setMyHold(mine.value && withDeadline(mine.value));
       if (mine.value && !restored.current) setSelected(mine.value.seatIds);
@@ -64,11 +71,32 @@ export function useHolds({
     setError((prev) => (down ? UNAVAILABLE : prev === UNAVAILABLE ? null : prev));
   }, [eventId, setSelected]);
 
+  // One reload at a time: a request that arrives meanwhile queues exactly one follow-up, so a reload
+  // asked for after a hold or release still sees the state that change produced.
+  const reload = useCallback(() => {
+    if (running.current) {
+      again.current = true;
+      return running.current;
+    }
+    const run = async () => {
+      do {
+        again.current = false;
+        await load();
+      } while (again.current && alive.current);
+    };
+    const p = run().finally(() => {
+      running.current = null;
+    });
+    running.current = p;
+    return p;
+  }, [load]);
+
   useEffect(() => {
     alive.current = true;
+    restored.current = false;
     queueMicrotask(() => void reload());
     const tick = () => {
-      if (document.visibilityState === 'visible' && !inFlight.current) void reload();
+      if (document.visibilityState === 'visible' && !running.current) void reload();
     };
     const timer = setInterval(tick, POLL_MS);
     document.addEventListener('visibilitychange', tick);
@@ -110,9 +138,13 @@ export function useHolds({
       if (!(e instanceof ApiError)) setError('Something went wrong. Please try again.');
       else if (e.status === 401) router.push(`/login?next=/events/${eventId}`);
       else if (e.status === 409) {
-        const taken = unavailableSeatIds(e);
-        setSelected(selected.filter((id) => !taken.includes(id)));
-        setError(conflictMessage(taken, labels));
+        const taken = unavailableSeatIds(e).filter((id) => labels.has(id));
+        setSelected((prev) => prev.filter((id) => !taken.includes(id)));
+        setError(
+          taken.length > 0
+            ? conflictMessage(taken, labels)
+            : 'Some seats were just taken. Please choose again.',
+        );
       } else setError(e.status === 503 ? UNAVAILABLE : e.message);
     } finally {
       setBusy(false);
