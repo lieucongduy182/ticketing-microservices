@@ -110,6 +110,28 @@ describe('JwtAuthGuard', () => {
     );
   });
 
+  it('sets req.user on a @Public route when the token is valid', async () => {
+    const req: Record<string, unknown> = bearer(await sign({ role: 'ADMIN' }));
+    await expect(guard.canActivate(contextFor('open', req))).resolves.toBe(true);
+    expect(req.user).toEqual({ id: 'user-1', role: 'ADMIN' });
+  });
+
+  it.each([
+    ['an invalid token', () => guard],
+    [
+      'an unreachable JWKS',
+      () =>
+        new JwtAuthGuard(new Reflector(), async () => {
+          throw new TypeError('fetch failed');
+        }),
+    ],
+  ])('lets a @Public route through as anonymous with %s', async (name, make) => {
+    const token = name === 'an invalid token' ? await sign({ key: otherKey }) : await sign();
+    const req: Record<string, unknown> = bearer(token);
+    await expect(make().canActivate(contextFor('open', req))).resolves.toBe(true);
+    expect(req.user).toBeUndefined();
+  });
+
   it('rejects a BUYER on a @Roles("ADMIN") route with 403', async () => {
     await expect(
       guard.canActivate(contextFor('adminOnly', bearer(await sign()))),

@@ -6,9 +6,12 @@ import { GrpcClientsModule, grpcServiceProvider, PlatformModule } from '@ticketi
 import { createRemoteJWKSet } from 'jose';
 import { AuthController, IDENTITY_CLIENT } from './auth/auth.controller.js';
 import { JWKS, JwtAuthGuard } from './auth/jwt-auth.guard.js';
+import { AdminCatalogController } from './catalog/admin-catalog.controller.js';
+import { CATALOG_CLIENT, CatalogController } from './catalog/catalog.controller.js';
 import type { GatewayEnv } from './env.js';
 
 const IDENTITY_GRPC = 'IDENTITY_GRPC';
+const CATALOG_GRPC = 'CATALOG_GRPC';
 
 @Module({})
 export class AppModule {
@@ -26,11 +29,18 @@ export class AppModule {
             protoFile: protoFile('identity'),
             url: env.IDENTITY_GRPC_URL,
           },
+          {
+            name: CATALOG_GRPC,
+            protoPackage: 'ticketing.catalog.v1',
+            protoFile: protoFile('catalog'),
+            url: env.CATALOG_GRPC_URL,
+          },
         ]),
       ],
-      controllers: [AuthController],
+      controllers: [AuthController, CatalogController, AdminCatalogController],
       providers: [
         grpcServiceProvider(IDENTITY_CLIENT, IDENTITY_GRPC, 'IdentityService'),
+        grpcServiceProvider(CATALOG_CLIENT, CATALOG_GRPC, 'CatalogService'),
         { provide: JWKS, useFactory: () => createRemoteJWKSet(new URL(env.IDENTITY_JWKS_URL)) },
         { provide: APP_GUARD, useClass: JwtAuthGuard },
         ...overrides,

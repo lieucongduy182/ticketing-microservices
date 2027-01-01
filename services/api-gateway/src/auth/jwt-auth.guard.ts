@@ -47,10 +47,13 @@ export class JwtAuthGuard implements CanActivate {
 
   async canActivate(ctx: ExecutionContext): Promise<boolean> {
     const targets = [ctx.getHandler(), ctx.getClass()];
-    if (this.reflector.getAllAndOverride<boolean>(IS_PUBLIC, targets)) return true;
-
     const req = ctx.switchToHttp().getRequest<AuthRequest>();
     const token = tokenOf(req);
+    if (this.reflector.getAllAndOverride<boolean>(IS_PUBLIC, targets)) {
+      // Public routes may still personalise for a signed-in caller; any failure means anonymous, never 401/503.
+      if (token) req.user = await this.verify(token).catch(() => undefined);
+      return true;
+    }
     if (!token) throw new UnauthorizedException();
 
     const user = await this.verify(token);

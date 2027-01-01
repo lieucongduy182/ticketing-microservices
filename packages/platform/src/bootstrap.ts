@@ -54,6 +54,8 @@ export async function bootstrapHttpService(opts: {
   corsOrigins: string[];
 }): Promise<INestApplication> {
   const { app, env } = await createApp(opts.module);
+  // Express's automatic weak ETags would leak onto no-store responses; routes that want an ETag set their own.
+  (app.getHttpAdapter().getInstance() as { set(k: string, v: unknown): void }).set('etag', false);
   app.use(cookieParser());
   app.enableCors({ origin: opts.corsOrigins, credentials: true });
   app.useGlobalFilters(new RpcToHttpExceptionFilter());
