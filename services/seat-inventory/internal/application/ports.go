@@ -12,9 +12,10 @@ import (
 type Store interface {
 	// InTx runs fn in one READ COMMITTED transaction, committing when fn returns nil and rolling back
 	// on any error. It retries once, running fn again from scratch, only on a deadlock (40P01), a
-	// serialization failure (40001) or a unique violation on the one-ACTIVE-hold-per-(event,user) index
-	// (23505). Domain errors are never retried. fn's error is returned as is or %w-wrapped, so
-	// errors.As still finds a *domainerr.Error.
+	// serialization failure (40001), or a unique violation (23505) on the one-ACTIVE-hold-per-
+	// (event,user) index or on (user_id, idempotency_key); on retry HoldByKey finds the winner.
+	// Domain errors are never retried. fn's error is returned as is or %w-wrapped, so errors.As still
+	// finds a *domainerr.Error.
 	InTx(ctx context.Context, fn func(Tx) error) error
 	IsMaterialized(ctx context.Context, eventID string) (bool, error)
 	// Materialize inserts every seat as AVAILABLE (ignoring the input Status and HoldID) and the

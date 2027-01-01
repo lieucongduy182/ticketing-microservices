@@ -34,14 +34,6 @@ func (s *Service) Hold(ctx context.Context, userID, eventID string, seatIDs []st
 	now := s.clock.Now()
 	var result domain.Hold
 	err = s.store.InTx(ctx, func(tx Tx) error {
-		prior, err := tx.HoldByKey(userID, key)
-		if err != nil {
-			return err
-		}
-		if prior != nil {
-			return idempotentReplay(*prior, eventID, requested, now, &result)
-		}
-
 		old, err := tx.LockLiveOrActiveHold(eventID, userID)
 		if err != nil {
 			return err
@@ -57,6 +49,15 @@ func (s *Service) Hold(ctx context.Context, userID, eventID string, seatIDs []st
 		locked, err := tx.LockSeats(eventID, lockIDs)
 		if err != nil {
 			return err
+		}
+		// The key is looked up only once the seat locks are held: a concurrent retry with the same key
+		// waits here for the first request to commit, then sees its hold instead of a conflict.
+		prior, err := tx.HoldByKey(userID, key)
+		if err != nil {
+			return err
+		}
+		if prior != nil {
+			return idempotentReplay(*prior, eventID, requested, now, &result)
 		}
 		if err := domain.Decide(requested, locked, oldID); err != nil {
 			return err

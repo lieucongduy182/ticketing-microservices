@@ -6,6 +6,8 @@ import (
 	"fmt"
 	"log/slog"
 	"reflect"
+	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -322,5 +324,48 @@ func TestRunSweeper_StopsOnCancel(t *testing.T) {
 	case <-done:
 	case <-time.After(2 * time.Second):
 		t.Fatal("RunSweeper did not return after cancel")
+	}
+}
+
+func TestHold_ConcurrentSameKeyReturnsSameHold(t *testing.T) {
+	f := newFixture(t)
+	f.hold(t, bob, []string{"s8"}, "b1") // materialize before the race
+
+	var arrived sync.WaitGroup
+	arrived.Add(2)
+	var calls atomic.Int32
+	f.store.beforeLockSeats = func() {
+		if calls.Add(1) <= 2 {
+			arrived.Done()
+			arrived.Wait()
+		}
+	}
+
+	type result struct {
+		h   domain.Hold
+		err error
+	}
+	results := make(chan result, 2)
+	for range 2 {
+		go func() {
+			h, err := f.svc.Hold(f.ctx, alice, evA, []string{"s1", "s2"}, "k1")
+			results <- result{h, err}
+		}()
+	}
+	a, b := <-results, <-results
+	if a.err != nil || b.err != nil {
+		t.Fatalf("errors: %v / %v", a.err, b.err)
+	}
+	if a.h.ID != b.h.ID {
+		t.Fatalf("want same hold, got %s and %s", a.h.ID, b.h.ID)
+	}
+	active := 0
+	for _, h := range f.store.holds() {
+		if h.UserID == alice && h.Status == domain.HoldActive {
+			active++
+		}
+	}
+	if active != 1 {
+		t.Fatalf("want 1 ACTIVE hold, got %d", active)
 	}
 }

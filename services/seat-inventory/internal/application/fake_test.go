@@ -38,26 +38,57 @@ func (s state) clone() state {
 	return c
 }
 
-// fakeStore mirrors the Store contract in memory: InTx works on a copy and commits it only when fn
-// succeeds, so rollback is real.
+// fakeStore mirrors the Store contract in memory, closely enough for concurrency tests: row locks are
+// held until the transaction ends, each statement reads the latest committed state plus the
+// transaction's own writes (READ COMMITTED), writes apply only on commit, and InTx retries a unique
+// violation once.
 type fakeStore struct {
-	mu sync.Mutex
-	st state
+	mu       sync.Mutex
+	st       state
+	rowLocks map[string]*sync.Mutex
+	// beforeLockSeats lets a test line up concurrent transactions just before they take seat locks.
+	beforeLockSeats func()
 }
 
 func newFakeStore() *fakeStore {
-	return &fakeStore{st: state{}.clone()}
+	return &fakeStore{st: state{}.clone(), rowLocks: map[string]*sync.Mutex{}}
 }
 
 func (f *fakeStore) InTx(_ context.Context, fn func(application.Tx) error) error {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	work := f.st.clone()
-	if err := fn(&fakeTx{st: work}); err != nil {
+	err := f.attempt(fn)
+	if errors.Is(err, errUniqueViolation) {
+		err = f.attempt(fn)
+	}
+	return err
+}
+
+func (f *fakeStore) attempt(fn func(application.Tx) error) error {
+	tx := &fakeTx{f: f, locked: map[string]bool{}}
+	defer tx.unlockAll()
+	if err := fn(tx); err != nil {
 		return err
 	}
-	f.st = work
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	next := f.st.clone()
+	for _, op := range tx.ops {
+		if err := op(&next); err != nil {
+			return err
+		}
+	}
+	f.st = next
 	return nil
+}
+
+func (f *fakeStore) rowLock(key string) *sync.Mutex {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	m, ok := f.rowLocks[key]
+	if !ok {
+		m = &sync.Mutex{}
+		f.rowLocks[key] = m
+	}
+	return m
 }
 
 func (f *fakeStore) IsMaterialized(_ context.Context, eventID string) (bool, error) {
@@ -104,7 +135,73 @@ func (f *fakeStore) hold(id string) domain.Hold {
 	return f.st.holds[id]
 }
 
-type fakeTx struct{ st state }
+func (f *fakeStore) holds() []domain.Hold {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	var out []domain.Hold
+	for _, h := range f.st.holds {
+		out = append(out, *copyHold(h))
+	}
+	return out
+}
+
+type fakeTx struct {
+	f      *fakeStore
+	ops    []func(*state) error
+	locked map[string]bool
+	held   []*sync.Mutex
+}
+
+// view is what the next statement sees: the latest committed state plus this transaction's writes.
+func (t *fakeTx) view() state {
+	t.f.mu.Lock()
+	v := t.f.st.clone()
+	t.f.mu.Unlock()
+	for _, op := range t.ops {
+		_ = op(&v)
+	}
+	return v
+}
+
+func (t *fakeTx) write(op func(*state) error) error {
+	v := t.view()
+	if err := op(&v); err != nil {
+		return err
+	}
+	t.ops = append(t.ops, op)
+	return nil
+}
+
+func (t *fakeTx) lock(key string) {
+	if t.locked[key] {
+		return
+	}
+	m := t.f.rowLock(key)
+	m.Lock()
+	t.locked[key] = true
+	t.held = append(t.held, m)
+}
+
+func (t *fakeTx) tryLock(key string) bool {
+	if t.locked[key] {
+		return true
+	}
+	m := t.f.rowLock(key)
+	if !m.TryLock() {
+		return false
+	}
+	t.locked[key] = true
+	t.held = append(t.held, m)
+	return true
+}
+
+func (t *fakeTx) unlockAll() {
+	for _, m := range t.held {
+		m.Unlock()
+	}
+}
+
+func holdKey(id string) string { return "hold:" + id }
 
 func copyHold(h domain.Hold) *domain.Hold {
 	h.SeatIDs = slices.Clone(h.SeatIDs)
@@ -112,7 +209,7 @@ func copyHold(h domain.Hold) *domain.Hold {
 }
 
 func (t *fakeTx) HoldByKey(userID, key string) (*domain.Hold, error) {
-	for _, h := range t.st.holds {
+	for _, h := range t.view().holds {
 		if h.UserID == userID && h.IdempotencyKey == key {
 			return copyHold(h), nil
 		}
@@ -120,17 +217,24 @@ func (t *fakeTx) HoldByKey(userID, key string) (*domain.Hold, error) {
 	return nil, nil
 }
 
+// LockLiveOrActiveHold re-checks the row after waiting for its lock, as Postgres does for FOR UPDATE.
 func (t *fakeTx) LockLiveOrActiveHold(eventID, userID string) (*domain.Hold, error) {
-	for _, h := range t.st.holds {
+	for _, h := range t.view().holds {
 		if h.EventID == eventID && h.UserID == userID && h.Status == domain.HoldActive {
-			return copyHold(h), nil
+			t.lock(holdKey(h.ID))
+			cur := t.view().holds[h.ID]
+			if cur.Status != domain.HoldActive {
+				return nil, nil
+			}
+			return copyHold(cur), nil
 		}
 	}
 	return nil, nil
 }
 
 func (t *fakeTx) LockHold(holdID string) (*domain.Hold, error) {
-	h, ok := t.st.holds[holdID]
+	t.lock(holdKey(holdID))
+	h, ok := t.view().holds[holdID]
 	if !ok {
 		return nil, nil
 	}
@@ -138,23 +242,40 @@ func (t *fakeTx) LockHold(holdID string) (*domain.Hold, error) {
 }
 
 func (t *fakeTx) LockExpired(now time.Time, limit int) ([]domain.Hold, error) {
-	var out []domain.Hold
-	for _, h := range t.st.holds {
-		if h.Status == domain.HoldActive && !h.ExpiresAt.After(now) {
-			out = append(out, *copyHold(h))
+	expired := func(h domain.Hold) bool { return h.Status == domain.HoldActive && !h.ExpiresAt.After(now) }
+	var candidates []domain.Hold
+	for _, h := range t.view().holds {
+		if expired(h) {
+			candidates = append(candidates, h)
 		}
 	}
-	slices.SortFunc(out, func(a, b domain.Hold) int { return a.ExpiresAt.Compare(b.ExpiresAt) })
-	if len(out) > limit {
-		out = out[:limit]
+	slices.SortFunc(candidates, func(a, b domain.Hold) int { return a.ExpiresAt.Compare(b.ExpiresAt) })
+	var out []domain.Hold
+	for _, c := range candidates {
+		if len(out) == limit {
+			break
+		}
+		if !t.tryLock(holdKey(c.ID)) {
+			continue
+		}
+		if cur := t.view().holds[c.ID]; expired(cur) {
+			out = append(out, *copyHold(cur))
+		}
 	}
 	return out, nil
 }
 
 func (t *fakeTx) LockSeats(eventID string, sortedIDs []string) ([]domain.Seat, error) {
+	if t.f.beforeLockSeats != nil {
+		t.f.beforeLockSeats()
+	}
+	for _, id := range sortedIDs {
+		t.lock("seat:" + eventID + "/" + id)
+	}
+	v := t.view()
 	var out []domain.Seat
 	for _, id := range sortedIDs {
-		if s, ok := t.st.seats[seatKey{eventID, id}]; ok {
+		if s, ok := v.seats[seatKey{eventID, id}]; ok {
 			out = append(out, s)
 		}
 	}
@@ -163,49 +284,58 @@ func (t *fakeTx) LockSeats(eventID string, sortedIDs []string) ([]domain.Seat, e
 }
 
 func (t *fakeTx) FreeSeats(holdID string) error {
-	for k, s := range t.st.seats {
-		if s.HoldID == holdID && s.Status == domain.SeatHeld {
-			s.Status, s.HoldID = domain.SeatAvailable, ""
-			t.st.seats[k] = s
+	return t.write(func(st *state) error {
+		for k, s := range st.seats {
+			if s.HoldID == holdID && s.Status == domain.SeatHeld {
+				s.Status, s.HoldID = domain.SeatAvailable, ""
+				st.seats[k] = s
+			}
 		}
-	}
-	return nil
+		return nil
+	})
 }
 
-func (t *fakeTx) SetHoldStatus(holdID string, s domain.HoldStatus) error {
-	h, ok := t.st.holds[holdID]
-	if !ok {
-		return fmt.Errorf("hold %s missing", holdID)
-	}
-	h.Status = s
-	t.st.holds[holdID] = h
-	return nil
+func (t *fakeTx) SetHoldStatus(holdID string, status domain.HoldStatus) error {
+	return t.write(func(st *state) error {
+		h, ok := st.holds[holdID]
+		if !ok {
+			return fmt.Errorf("hold %s missing", holdID)
+		}
+		h.Status = status
+		st.holds[holdID] = h
+		return nil
+	})
 }
 
 func (t *fakeTx) TakeSeats(eventID, holdID string, seatIDs []string) error {
-	for _, id := range seatIDs {
-		k := seatKey{eventID, id}
-		s, ok := t.st.seats[k]
-		if !ok {
-			return fmt.Errorf("seat %s missing", id)
+	return t.write(func(st *state) error {
+		for _, id := range seatIDs {
+			k := seatKey{eventID, id}
+			s, ok := st.seats[k]
+			if !ok {
+				return fmt.Errorf("seat %s missing", id)
+			}
+			s.Status, s.HoldID = domain.SeatHeld, holdID
+			st.seats[k] = s
 		}
-		s.Status, s.HoldID = domain.SeatHeld, holdID
-		t.st.seats[k] = s
-	}
-	return nil
+		return nil
+	})
 }
 
 func (t *fakeTx) InsertHold(h domain.Hold) error {
-	for _, o := range t.st.holds {
-		if o.UserID == h.UserID && o.IdempotencyKey == h.IdempotencyKey {
-			return errUniqueViolation
+	h = *copyHold(h)
+	return t.write(func(st *state) error {
+		for _, o := range st.holds {
+			if o.UserID == h.UserID && o.IdempotencyKey == h.IdempotencyKey {
+				return errUniqueViolation
+			}
+			if h.Status == domain.HoldActive && o.Status == domain.HoldActive && o.EventID == h.EventID && o.UserID == h.UserID {
+				return errUniqueViolation
+			}
 		}
-		if h.Status == domain.HoldActive && o.Status == domain.HoldActive && o.EventID == h.EventID && o.UserID == h.UserID {
-			return errUniqueViolation
-		}
-	}
-	t.st.holds[h.ID] = *copyHold(h)
-	return nil
+		st.holds[h.ID] = *copyHold(h)
+		return nil
+	})
 }
 
 func sortSeats(s []domain.Seat) {
