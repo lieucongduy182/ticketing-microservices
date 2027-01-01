@@ -5,7 +5,7 @@ import { firstValueFrom } from 'rxjs';
 import { Roles } from '../auth/decorators.js';
 import { CATALOG_CLIENT } from './catalog.controller.js';
 import { type CreateEventBody, createEventBody, uuidParam } from './dto.js';
-import { toEventJson } from './mappers.js';
+import { toEventJson, toVenuesJson } from './mappers.js';
 
 @Roles('ADMIN')
 @Controller('admin')
@@ -13,8 +13,8 @@ export class AdminCatalogController {
   constructor(@Inject(CATALOG_CLIENT) private readonly catalog: CatalogServiceClient) {}
 
   @Get('venues')
-  listVenues() {
-    return firstValueFrom(this.catalog.listVenues({}));
+  async listVenues() {
+    return toVenuesJson(await firstValueFrom(this.catalog.listVenues({})));
   }
 
   @Post('events')

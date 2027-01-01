@@ -1,10 +1,10 @@
-import { Controller, Get, Headers, Inject, Param, Req, Res } from '@nestjs/common';
+import { Controller, Get, Headers, Inject, Param, Query, Req, Res } from '@nestjs/common';
 import type { CatalogServiceClient } from '@ticketing/contracts/catalog/v1';
 import { Public, ZodValidationPipe } from '@ticketing/platform';
 import type { Request, Response } from 'express';
 import { firstValueFrom } from 'rxjs';
 import type { AuthUser } from '../auth/decorators.js';
-import { uuidParam } from './dto.js';
+import { type LayoutQuery, layoutQuery, uuidParam } from './dto.js';
 import { toEventJson, toLayoutJson } from './mappers.js';
 
 export const CATALOG_CLIENT = Symbol('CATALOG_CLIENT');
@@ -33,23 +33,23 @@ export class CatalogController {
   @Get(':id/layout')
   async layout(
     @Param('id', new ZodValidationPipe(uuidParam)) id: string,
+    @Query(new ZodValidationPipe(layoutQuery)) query: LayoutQuery,
     @Req() req: Request & { user?: AuthUser },
     @Res({ passthrough: true }) res: Response,
     @Headers('if-none-match') ifNoneMatch?: string,
   ) {
-    const includeDraft = req.user?.role === 'ADMIN';
+    // Drafts are an explicit opt-in so the same URL never serves two representations to a cache.
+    const includeDraft = query.includeDraft === 'true' && req.user?.role === 'ADMIN';
     const layout = await firstValueFrom(this.catalog.getEventLayout({ eventId: id, includeDraft }));
-    if (includeDraft) {
+    if (includeDraft || !layout.publishedAt) {
       res.setHeader('Cache-Control', 'private, no-store');
     } else {
       res.setHeader('Cache-Control', PUBLIC_CACHE);
-      if (layout.publishedAt) {
-        const etag = `"layout-${id}-${Date.parse(layout.publishedAt)}"`;
-        res.setHeader('ETag', etag);
-        if (matches(ifNoneMatch, etag)) {
-          res.status(304);
-          return undefined;
-        }
+      const etag = `"layout-${id}-${Date.parse(layout.publishedAt)}"`;
+      res.setHeader('ETag', etag);
+      if (matches(ifNoneMatch, etag)) {
+        res.status(304);
+        return undefined;
       }
     }
     return toLayoutJson(layout);

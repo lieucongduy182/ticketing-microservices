@@ -12,3 +12,10 @@ export const createEventBody = z.object({
 });
 
 export type CreateEventBody = z.infer<typeof createEventBody>;
+
+/** Only the literal 'true' asks for a draft; any other value is treated as absent. */
+export const layoutQuery = z.object({
+  includeDraft: z.literal('true').optional().catch(undefined),
+});
+
+export type LayoutQuery = z.infer<typeof layoutQuery>;

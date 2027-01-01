@@ -1,4 +1,9 @@
-import { type Event, EventStatus, type EventLayout } from '@ticketing/contracts/catalog/v1';
+import {
+  type Event,
+  EventStatus,
+  type EventLayout,
+  type ListVenuesResponse,
+} from '@ticketing/contracts/catalog/v1';
 
 /** The one place proto shapes become JSON. Prices stay strings; empty proto timestamps become null. */
 export const toEventJson = (e: Event) => ({
@@ -23,5 +28,14 @@ export const toLayoutJson = (l: EventLayout) => ({
     svgPath: s.svgPath,
     priceVnd: s.priceVnd ?? null,
     seats: s.seats.map((x) => ({ id: x.id, row: x.row, number: x.number, x: x.x, y: x.y })),
+  })),
+});
+
+export const toVenuesJson = (r: ListVenuesResponse) => ({
+  venues: r.venues.map((v) => ({
+    id: v.id,
+    slug: v.slug,
+    name: v.name,
+    sections: v.sections.map((s) => ({ id: s.id, code: s.code, name: s.name })),
   })),
 });

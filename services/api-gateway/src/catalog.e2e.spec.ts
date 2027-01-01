@@ -169,9 +169,18 @@ describe('catalog routes (stubbed catalog client)', () => {
     expect(res.status).toBe(404);
   });
 
-  it('layout: an ADMIN gets includeDraft, private no-store and no ETag', async () => {
+  it('layout: an ADMIN without the param gets the public path', async () => {
     const res = await http()
       .get(`/events/${EVENT_ID}/layout`)
+      .set('Authorization', await asAdmin());
+    expect(catalog.getEventLayout).toHaveBeenCalledWith({ eventId: EVENT_ID, includeDraft: false });
+    expect(res.headers['cache-control']).toBe('public, max-age=300, s-maxage=86400');
+    expect(res.headers.etag).toBe(ETAG);
+  });
+
+  it('layout: an ADMIN with ?includeDraft=true gets private no-store and no ETag', async () => {
+    const res = await http()
+      .get(`/events/${EVENT_ID}/layout?includeDraft=true`)
       .set('Authorization', await asAdmin())
       .set('If-None-Match', ETAG);
     expect(res.status).toBe(200);
@@ -180,17 +189,34 @@ describe('catalog routes (stubbed catalog client)', () => {
     expect(res.headers.etag).toBeUndefined();
   });
 
-  it('layout: a BUYER or an invalid token is treated as anonymous', async () => {
-    const buyer = await http()
-      .get(`/events/${EVENT_ID}/layout`)
-      .set('Authorization', await asBuyer());
-    expect(buyer.headers['cache-control']).toBe('public, max-age=300, s-maxage=86400');
-    const bad = await http().get(`/events/${EVENT_ID}/layout`).set('Authorization', 'Bearer junk');
-    expect(bad.status).toBe(200);
-    expect(catalog.getEventLayout).toHaveBeenLastCalledWith({
-      eventId: EVENT_ID,
-      includeDraft: false,
-    });
+  it('layout: ?includeDraft=true is ignored for a BUYER and for anonymous', async () => {
+    for (const auth of [`Bearer ${await tokenFor('BUYER')}`, undefined]) {
+      catalog.getEventLayout.mockClear();
+      const req = http().get(`/events/${EVENT_ID}/layout?includeDraft=true`);
+      const res = await (auth ? req.set('Authorization', auth) : req);
+      expect(res.status).toBe(200);
+      expect(catalog.getEventLayout).toHaveBeenCalledWith({
+        eventId: EVENT_ID,
+        includeDraft: false,
+      });
+      expect(res.headers['cache-control']).toBe('public, max-age=300, s-maxage=86400');
+    }
+  });
+
+  it('layout: anything but the literal "true" for includeDraft is not a draft request', async () => {
+    const res = await http()
+      .get(`/events/${EVENT_ID}/layout?includeDraft=1`)
+      .set('Authorization', await asAdmin());
+    expect(catalog.getEventLayout).toHaveBeenCalledWith({ eventId: EVENT_ID, includeDraft: false });
+    expect(res.headers['cache-control']).toBe('public, max-age=300, s-maxage=86400');
+  });
+
+  it('layout: a public response without publishedAt is no-store with no ETag', async () => {
+    catalog.getEventLayout.mockReturnValue(of({ ...protoLayout, publishedAt: '' }));
+    const res = await http().get(`/events/${EVENT_ID}/layout`);
+    expect(res.status).toBe(200);
+    expect(res.headers['cache-control']).toBe('private, no-store');
+    expect(res.headers.etag).toBeUndefined();
   });
 
   it('layout: a non-UUID id is 400', async () => {
