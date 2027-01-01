@@ -7,11 +7,15 @@ import {
   type ExceptionFilter,
 } from '@nestjs/common';
 import type { Response } from 'express';
-import { rpcStatusToHttp } from './grpc-status.js';
+import { httpStatusToRpcName, rpcStatusToHttp } from './grpc-status.js';
 
 interface GrpcError {
   code: status;
   details: string;
+}
+
+interface ErrorEnvelope {
+  error: { code: string; message: string };
 }
 
 // A gRPC client rejects with a plain ServiceError (not an RpcException); its `message` is prefixed with "<code> <NAME>: ".
@@ -21,7 +25,17 @@ const isGrpcError = (e: unknown): e is GrpcError =>
   typeof (e as GrpcError).code === 'number' &&
   typeof (e as GrpcError).details === 'string';
 
-/** Gateway: gRPC errors → HTTP `{ error: { code, message } }`; HttpExceptions pass through; the rest → 500. */
+const isEnvelope = (body: unknown): body is ErrorEnvelope =>
+  typeof body === 'object' && body !== null && typeof (body as ErrorEnvelope).error === 'object';
+
+// grpc-js details for these can carry internal addresses or stack traces: log them, never return them.
+const GENERIC_MESSAGE: Partial<Record<number, string>> = {
+  500: 'Internal error',
+  503: 'Service unavailable',
+  504: 'Upstream timeout',
+};
+
+/** Gateway: every error becomes HTTP `{ error: { code, message } }`, gRPC errors with their mapped status. */
 @Catch()
 export class RpcToHttpExceptionFilter implements ExceptionFilter {
   private readonly logger = new Logger(RpcToHttpExceptionFilter.name);
@@ -29,17 +43,24 @@ export class RpcToHttpExceptionFilter implements ExceptionFilter {
   catch(exception: unknown, host: ArgumentsHost): void {
     const res = host.switchToHttp().getResponse<Response>();
     if (exception instanceof HttpException) {
-      res.status(exception.getStatus()).json(exception.getResponse());
-      return;
-    }
-    if (isGrpcError(exception) && rpcStatusToHttp(exception.code) !== 500) {
+      const httpStatus = exception.getStatus();
+      const body = exception.getResponse();
       res
-        .status(rpcStatusToHttp(exception.code))
-        .json({ error: { code: status[exception.code], message: exception.details } });
+        .status(httpStatus)
+        .json(
+          isEnvelope(body)
+            ? body
+            : { error: { code: httpStatusToRpcName(httpStatus), message: exception.message } },
+        );
       return;
     }
-    this.logger.error(exception instanceof Error ? exception.stack : String(exception));
     const code = isGrpcError(exception) ? exception.code : status.INTERNAL;
-    res.status(500).json({ error: { code: status[code], message: 'Internal error' } });
+    const httpStatus = rpcStatusToHttp(code);
+    const generic = GENERIC_MESSAGE[httpStatus];
+    if (generic)
+      this.logger.error(exception instanceof Error ? exception.stack : String(exception));
+    // Without a generic message the status came from a real gRPC error, so `details` exists.
+    const message = generic ?? (exception as GrpcError).details;
+    res.status(httpStatus).json({ error: { code: status[code], message } });
   }
 }

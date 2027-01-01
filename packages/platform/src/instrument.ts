@@ -6,6 +6,7 @@ import { register } from 'node:module';
 import { getNodeAutoInstrumentations } from '@opentelemetry/auto-instrumentations-node';
 import { OTLPTraceExporter } from '@opentelemetry/exporter-trace-otlp-http';
 import { NodeSDK } from '@opentelemetry/sdk-node';
+import { OTEL_SDK_KEY } from './telemetry.js';
 
 register('@opentelemetry/instrumentation/hook.mjs', import.meta.url);
 
@@ -20,3 +21,5 @@ const sdk = new NodeSDK({
   ],
 });
 sdk.start();
+// Flushed by PlatformModule on Nest shutdown; a signal listener here would break Nest's own re-kill.
+(globalThis as Record<symbol, unknown>)[OTEL_SDK_KEY] = sdk;

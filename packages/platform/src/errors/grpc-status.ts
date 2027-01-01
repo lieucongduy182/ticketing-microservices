@@ -22,3 +22,20 @@ const RPC_TO_HTTP: Partial<Record<status, number>> = {
 export const domainErrorToRpcStatus = (code: DomainErrorCode): status => DOMAIN_TO_RPC[code];
 
 export const rpcStatusToHttp = (code: status): number => RPC_TO_HTTP[code] ?? 500;
+
+const HTTP_TO_RPC: Partial<Record<number, status>> = {
+  400: status.INVALID_ARGUMENT,
+  401: status.UNAUTHENTICATED,
+  403: status.PERMISSION_DENIED,
+  404: status.NOT_FOUND,
+  409: status.ALREADY_EXISTS,
+  429: status.RESOURCE_EXHAUSTED,
+  503: status.UNAVAILABLE,
+};
+
+/** Error-envelope code for a plain HTTP status, so the gateway speaks one error vocabulary. */
+export const httpStatusToRpcName = (httpStatus: number): string => {
+  const code = HTTP_TO_RPC[httpStatus];
+  if (code !== undefined) return status[code];
+  return httpStatus >= 500 ? 'INTERNAL' : 'UNKNOWN';
+};

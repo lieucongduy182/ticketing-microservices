@@ -1,5 +1,14 @@
 import { status, type ServiceError } from '@grpc/grpc-js';
-import { ArgumentsHost, BadRequestException, Logger } from '@nestjs/common';
+import {
+  ArgumentsHost,
+  BadRequestException,
+  ForbiddenException,
+  HttpException,
+  HttpStatus,
+  Logger,
+  NotFoundException,
+  UnauthorizedException,
+} from '@nestjs/common';
 import { RpcException } from '@nestjs/microservices';
 import { DomainError } from '@ticketing/ddd';
 import { firstValueFrom } from 'rxjs';
@@ -51,26 +60,50 @@ const grpcError = (code: status, details: string) =>
 describe('RpcToHttpExceptionFilter', () => {
   it.each([
     [status.UNAUTHENTICATED, 401],
-    [status.UNAVAILABLE, 503],
     [status.NOT_FOUND, 404],
-  ])('maps gRPC %s to HTTP %s with the status name', (code, http) => {
+    [status.INVALID_ARGUMENT, 400],
+  ])('maps gRPC %s to HTTP %s with the status name and details', (code, http) => {
     expect(httpReply(grpcError(code, 'nope'))).toEqual({
       status: http,
       body: { error: { code: status[code], message: 'nope' } },
     });
   });
 
-  it('hides the gRPC message on 500', () => {
-    expect(httpReply(grpcError(status.INTERNAL, 'stack trace'))).toEqual({
-      status: 500,
-      body: { error: { code: 'INTERNAL', message: 'Internal error' } },
+  // grpc-js transport details can carry internal addresses.
+  it.each([
+    [status.INTERNAL, 500, 'Internal error'],
+    [status.UNAVAILABLE, 503, 'Service unavailable'],
+    [status.DEADLINE_EXCEEDED, 504, 'Upstream timeout'],
+  ])('hides the gRPC details for %s (HTTP %s)', (code, http, message) => {
+    expect(httpReply(grpcError(code, 'connect ECONNREFUSED 10.0.0.7:50051'))).toEqual({
+      status: http,
+      body: { error: { code: status[code], message } },
     });
   });
 
-  it('passes an HttpException through', () => {
+  it('passes an error envelope through unchanged', () => {
     const body = { error: { code: 'INVALID_ARGUMENT', message: 'bad', details: [] } };
     expect(httpReply(new BadRequestException(body))).toEqual({ status: 400, body });
   });
+
+  it.each([
+    [new UnauthorizedException(), 401, 'UNAUTHENTICATED', 'Unauthorized'],
+    [new ForbiddenException(), 403, 'PERMISSION_DENIED', 'Forbidden'],
+    [new NotFoundException('Cannot GET /nope'), 404, 'NOT_FOUND', 'Cannot GET /nope'],
+    [
+      new HttpException('Slow down', HttpStatus.TOO_MANY_REQUESTS),
+      429,
+      'RESOURCE_EXHAUSTED',
+      'Slow down',
+    ],
+    [new HttpException('Gone', HttpStatus.GONE), 410, 'UNKNOWN', 'Gone'],
+    [new HttpException('Bad gateway', HttpStatus.BAD_GATEWAY), 502, 'INTERNAL', 'Bad gateway'],
+  ])(
+    'wraps a plain HttpException (%#) into the error envelope',
+    (exception, http, code, message) => {
+      expect(httpReply(exception)).toEqual({ status: http, body: { error: { code, message } } });
+    },
+  );
 
   it('turns an unknown error into 500', () => {
     expect(httpReply(new TypeError('boom'))).toEqual({
