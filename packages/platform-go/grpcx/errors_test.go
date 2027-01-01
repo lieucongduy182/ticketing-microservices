@@ -35,8 +35,8 @@ func (f failingHealth) Check(context.Context, *healthpb.HealthCheckRequest) (*he
 }
 
 // call invokes a handler returning handlerErr through ErrorInterceptor and returns
-// the client-side error, the client-side trailer and the captured log output.
-func call(t *testing.T, handlerErr error) (error, metadata.MD, string) {
+// the client-side trailer, the captured log output and the client-side error.
+func call(t *testing.T, handlerErr error) (metadata.MD, string, error) {
 	t.Helper()
 	var logs bytes.Buffer
 	log := slog.New(slog.NewJSONHandler(&logs, nil))
@@ -56,7 +56,7 @@ func call(t *testing.T, handlerErr error) (error, metadata.MD, string) {
 
 	var trailer metadata.MD
 	_, callErr := healthpb.NewHealthClient(conn).Check(context.Background(), &healthpb.HealthCheckRequest{}, grpc.Trailer(&trailer))
-	return callErr, trailer, logs.String()
+	return trailer, logs.String(), callErr
 }
 
 func TestErrorInterceptor_MapsKinds(t *testing.T) {
@@ -72,7 +72,7 @@ func TestErrorInterceptor_MapsKinds(t *testing.T) {
 	}
 	for _, c := range cases {
 		t.Run(string(c.err.Kind), func(t *testing.T) {
-			err, trailer, _ := call(t, fmt.Errorf("wrapped: %w", c.err))
+			trailer, _, err := call(t, fmt.Errorf("wrapped: %w", c.err))
 			require.Equal(t, c.code, status.Code(err))
 			require.Equal(t, c.err.Message, status.Convert(err).Message())
 			require.Empty(t, trailer.Get(grpcx.ErrorDetailsKey))
@@ -81,13 +81,13 @@ func TestErrorInterceptor_MapsKinds(t *testing.T) {
 }
 
 func TestErrorInterceptor_DetailsTrailer(t *testing.T) {
-	err, trailer, _ := call(t, domainerr.Validation("Sections missing", map[string]any{"missingSections": []string{"201"}}))
+	trailer, _, err := call(t, domainerr.Validation("Sections missing", map[string]any{"missingSections": []string{"201"}}))
 	require.Equal(t, codes.InvalidArgument, status.Code(err))
 	require.Equal(t, []string{`{"missingSections":["201"]}`}, trailer.Get("x-error-details"))
 }
 
 func TestErrorInterceptor_NoDetailsForUnexpected(t *testing.T) {
-	err, trailer, logs := call(t, fmt.Errorf("Failed query: select 1 params: victim@example.com"))
+	trailer, logs, err := call(t, fmt.Errorf("Failed query: select 1 params: victim@example.com"))
 	require.Equal(t, codes.Internal, status.Code(err))
 	require.Equal(t, "Internal error", status.Convert(err).Message())
 	require.Empty(t, trailer.Get("x-error-details"))
@@ -96,12 +96,12 @@ func TestErrorInterceptor_NoDetailsForUnexpected(t *testing.T) {
 }
 
 func TestErrorInterceptor_Unavailable(t *testing.T) {
-	err, _, _ := call(t, fmt.Errorf("catalog: %w", domainerr.ErrUpstreamUnavailable))
+	_, _, err := call(t, fmt.Errorf("catalog: %w", domainerr.ErrUpstreamUnavailable))
 	require.Equal(t, codes.Unavailable, status.Code(err))
 }
 
 func TestErrorInterceptor_PassesThroughGRPCStatus(t *testing.T) {
-	err, _, logs := call(t, status.Error(codes.Unimplemented, "nope"))
+	_, logs, err := call(t, status.Error(codes.Unimplemented, "nope"))
 	require.Equal(t, codes.Unimplemented, status.Code(err))
 	require.Equal(t, "nope", status.Convert(err).Message())
 	require.Empty(t, logs)
@@ -128,14 +128,14 @@ func TestUserID(t *testing.T) {
 }
 
 func TestErrorInterceptor_UnknownKindIsInternal(t *testing.T) {
-	err, _, logs := call(t, &domainerr.Error{Message: "x"})
+	_, logs, err := call(t, &domainerr.Error{Message: "x"})
 	require.Equal(t, codes.Internal, status.Code(err))
 	require.Equal(t, "Internal error", status.Convert(err).Message())
 	require.Contains(t, logs, `"level":"ERROR"`)
 }
 
 func TestErrorInterceptor_WrappedStatusHidesWrapperText(t *testing.T) {
-	err, _, _ := call(t, fmt.Errorf("repo secret: %w", status.Error(codes.NotFound, "gone")))
+	_, _, err := call(t, fmt.Errorf("repo secret: %w", status.Error(codes.NotFound, "gone")))
 	require.Equal(t, codes.NotFound, status.Code(err))
 	require.Equal(t, "gone", status.Convert(err).Message())
 }
@@ -150,7 +150,7 @@ func TestErrorInterceptor_ContextErrors(t *testing.T) {
 	}
 	for name, c := range cases {
 		t.Run(name, func(t *testing.T) {
-			err, _, logs := call(t, c.err)
+			_, logs, err := call(t, c.err)
 			require.Equal(t, c.code, status.Code(err))
 			require.Contains(t, logs, `"level":"WARN"`)
 			require.NotContains(t, logs, `"level":"ERROR"`)
@@ -160,7 +160,7 @@ func TestErrorInterceptor_ContextErrors(t *testing.T) {
 
 func TestErrorInterceptor_LogsPgErrorWithoutParams(t *testing.T) {
 	pgErr := &pgconn.PgError{Code: "23505", Message: "dup"}
-	err, _, logs := call(t, fmt.Errorf("Failed query ... params: victim@example.com: %w", pgErr))
+	_, logs, err := call(t, fmt.Errorf("Failed query ... params: victim@example.com: %w", pgErr))
 	require.Equal(t, codes.Internal, status.Code(err))
 	require.Contains(t, logs, `"pg_code":"23505"`)
 	require.Contains(t, logs, `"pg_message":"dup"`)

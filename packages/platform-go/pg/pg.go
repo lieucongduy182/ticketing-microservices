@@ -41,7 +41,7 @@ func Migrate(ctx context.Context, url string, migrations fs.FS) error {
 		_ = db.Close()
 		return err
 	}
-	defer provider.Close()
+	defer func() { _ = provider.Close() }()
 	_, err = provider.Up(ctx)
 	return err
 }

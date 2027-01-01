@@ -1,4 +1,4 @@
-.PHONY: envs up up-all down keys gen test lint e2e
+.PHONY: envs up up-all down keys gen test lint e2e go-test go-lint go-lint-fixture
 
 SERVICE_ENVS := $(foreach s,identity catalog api-gateway,services/$(s)/.env)
 
@@ -25,11 +25,30 @@ keys: .env
 gen:
 	pnpm --filter @ticketing/contracts gen
 
-test:
+test: go-test
 	pnpm test
 
-lint:
+lint: go-lint
 	pnpm lint
+
+# Modules come from go.work, so a new service module is picked up without editing this file.
+GO_MODULE_DIRS = $$(go list -m -f '{{.Dir}}')
+
+go-test:
+	go test -race $$(go list -m -f '{{.Path}}/...')
+
+go-lint:
+	@set -e; for d in $(GO_MODULE_DIRS); do \
+	  echo "== $$d"; \
+	  (cd $$d && go vet ./... && golangci-lint run --config $(CURDIR)/.golangci.yml ./...); \
+	done
+
+# The fixture must violate depguard; the target passes only when lint fails with a depguard finding.
+go-lint-fixture:
+	@out=$$(cd scripts/depguard-fixture && GOWORK=off golangci-lint run --config $(CURDIR)/.golangci.yml ./... 2>&1) && \
+	  { echo "$$out"; echo "fixture unexpectedly passed"; exit 1; }; \
+	echo "$$out"; \
+	echo "$$out" | grep -q '(depguard)' || { echo "fixture failed without a depguard finding"; exit 1; }
 
 # Phase 1 end-to-end: full stack, both seeds (idempotent), then Playwright with the seeded admin's credentials.
 e2e: up-all

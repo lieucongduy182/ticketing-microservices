@@ -35,6 +35,8 @@ Every phase starts from a plan in `docs/superpowers/plans`. Follow the plan; fla
 - `pnpm lint | typecheck | test | test:int | build` (via Turborepo; workspaces without a script are skipped)
 - `pnpm depcruise <path>`: architecture check
 - `make up | down | keys | gen | test | lint`
+- `make go-test`: `go test -race` on every module in `go.work` (Docker needed for the Testcontainers tests)
+- `make go-lint`: `go vet` + golangci-lint (depguard layer rules in `.golangci.yml`) per module; `make go-lint-fixture` proves the rules still fire
 
 ## Working rules
 - Use latest stable libraries; check APIs with Context7 before relying on them.
