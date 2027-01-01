@@ -287,6 +287,15 @@ func TestHold_MaterializesOnce(t *testing.T) {
 	}
 }
 
+func TestHold_InvalidRequestSkipsCatalog(t *testing.T) {
+	f := newFixture(t)
+	_, err := f.svc.Hold(f.ctx, alice, evA, []string{"s1", "s2", "s3", "s4", "s5", "s6", "s7"}, "k1")
+	wantKind(t, err, domainerr.KindValidation)
+	if f.layout.calls != 0 {
+		t.Fatalf("layout fetched %d times for an over-cap request", f.layout.calls)
+	}
+}
+
 func TestHold_CatalogUnavailable(t *testing.T) {
 	f := newFixture(t)
 	f.layout.err = fmt.Errorf("catalog: %w", domainerr.ErrUpstreamUnavailable)

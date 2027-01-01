@@ -24,11 +24,11 @@ func NewService(store Store, layout LayoutSource, clock Clock, ids IDs, policy d
 // Hold atomically replaces the user's ACTIVE hold for the event (if any) with a hold on seatIDs.
 // On any conflict the transaction rolls back, so the user keeps the seats they already had.
 func (s *Service) Hold(ctx context.Context, userID, eventID string, seatIDs []string, key string) (domain.Hold, error) {
-	if err := s.ensureMaterialized(ctx, eventID); err != nil {
-		return domain.Hold{}, err
-	}
 	requested, err := s.policy.ValidateRequest(seatIDs)
 	if err != nil {
+		return domain.Hold{}, err
+	}
+	if err := s.ensureMaterialized(ctx, eventID); err != nil {
 		return domain.Hold{}, err
 	}
 	// Stored timestamps keep microseconds, so this response must too, or a replay of it would differ.
