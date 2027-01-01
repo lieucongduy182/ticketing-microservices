@@ -1,7 +1,19 @@
 .PHONY: up down keys gen test lint
 
-up down keys gen:
-	@echo "make $@: not implemented yet (added by a later task)"
+.env:
+	cp .env.example .env
+
+up: .env
+	docker compose up -d --wait
+
+down:
+	docker compose down
+
+keys: .env
+	./scripts/gen-dev-keys.sh .env
+
+gen:
+	@echo "make gen: not implemented until Task 3" >&2; exit 1
 
 test:
 	pnpm test
