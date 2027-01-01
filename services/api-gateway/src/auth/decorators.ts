@@ -1,7 +1,4 @@
 import { createParamDecorator, type ExecutionContext, SetMetadata } from '@nestjs/common';
-import { IS_PUBLIC, Public } from '@ticketing/platform';
-
-export { IS_PUBLIC, Public };
 
 export type AppRole = 'BUYER' | 'ADMIN';
 

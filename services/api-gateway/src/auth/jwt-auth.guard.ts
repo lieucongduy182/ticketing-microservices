@@ -9,7 +9,8 @@ import {
 } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
 import { errors, jwtVerify, type JWTVerifyGetKey } from 'jose';
-import { type AppRole, type AuthUser, IS_PUBLIC, ROLES } from './decorators.js';
+import { IS_PUBLIC } from '@ticketing/platform';
+import { type AppRole, type AuthUser, ROLES } from './decorators.js';
 
 /** Injection token for the key resolver: remote JWKS in production, a local set in tests. */
 export const JWKS = Symbol('JWKS');

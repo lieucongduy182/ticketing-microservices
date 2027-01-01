@@ -13,7 +13,8 @@ import {
   SignJWT,
   type CryptoKey,
 } from 'jose';
-import { Public, Roles } from './decorators.js';
+import { Public } from '@ticketing/platform';
+import { Roles } from './decorators.js';
 import { JwtAuthGuard } from './jwt-auth.guard.js';
 
 const ISS = 'ticketing-identity';

@@ -21,6 +21,6 @@ FROM node:26-slim AS runtime
 ARG SERVICE
 ENV NODE_ENV=production
 WORKDIR /app/services/${SERVICE}
-COPY --from=build --chown=node:node /app /app
+COPY --from=build /app /app
 USER node
 CMD ["node", "--import", "@ticketing/platform/instrument", "dist/main.js"]

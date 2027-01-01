@@ -22,7 +22,8 @@ import { firstValueFrom } from 'rxjs';
 import { z } from 'zod';
 import type { GatewayEnv } from '../env.js';
 import { clearAuthCookies, REFRESH_COOKIE, setAuthCookies } from './auth-cookies.js';
-import { type AppRole, type AuthUser, CurrentUser, Public } from './decorators.js';
+import { Public } from '@ticketing/platform';
+import { type AppRole, type AuthUser, CurrentUser } from './decorators.js';
 
 export const IDENTITY_CLIENT = Symbol('IDENTITY_CLIENT');
 

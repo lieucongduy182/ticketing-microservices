@@ -1,6 +1,7 @@
 export * from './env.js';
 export * from './platform.module.js';
 export * from './health.controller.js';
+export * from './public.decorator.js';
 export * from './validation.pipe.js';
 export * from './bootstrap.js';
 export * from './errors/grpc-status.js';

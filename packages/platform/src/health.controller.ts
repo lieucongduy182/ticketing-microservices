@@ -1,8 +1,5 @@
-import { Controller, Get, SetMetadata } from '@nestjs/common';
-
-/** Marks a route as reachable without authentication; a service's auth guard reads this metadata. */
-export const IS_PUBLIC = 'isPublic';
-export const Public = () => SetMetadata(IS_PUBLIC, true);
+import { Controller, Get } from '@nestjs/common';
+import { Public } from './public.decorator.js';
 
 @Controller()
 export class HealthController {

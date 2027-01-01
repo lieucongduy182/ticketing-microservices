@@ -25,7 +25,12 @@ jobs:
       - run: pnpm --filter @ticketing/contracts exec buf lint ../../proto
       - name: buf breaking
         if: github.event_name == 'pull_request'
-        run: pnpm --filter @ticketing/contracts exec buf breaking ../../proto --against '../../.git#branch=main,subdir=proto'
+        run: |
+          if git ls-tree -d --name-only origin/main | grep -qx proto; then
+            pnpm --filter @ticketing/contracts exec buf breaking ../../proto --against '../../.git#ref=refs/remotes/origin/main,subdir=proto'
+          else
+            echo "origin/main has no proto/ yet; skipping buf breaking"
+          fi
       - run: pnpm --filter @ticketing/contracts gen && git diff --exit-code
       - run: pnpm lint && pnpm typecheck && pnpm depcruise packages services && pnpm test && pnpm test:int
 
