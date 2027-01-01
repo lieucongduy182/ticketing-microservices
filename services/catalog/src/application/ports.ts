@@ -11,7 +11,10 @@ export interface VenueRepository {
 
 export interface EventRepository {
   insert(e: Event): Promise<void>;
+  /** Persists price changes of a draft. */
   save(e: Event): Promise<void>;
+  /** Atomic DRAFT→PUBLISHED; false when the event was no longer a draft (lost a race). */
+  publish(e: Event): Promise<boolean>;
   findById(id: string): Promise<Event | null>;
   listPublished(): Promise<Event[]>;
 }

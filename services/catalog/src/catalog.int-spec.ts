@@ -124,4 +124,30 @@ describe('catalog service over gRPC, after the seed', () => {
       call('createEvent', { venueId: randomUUID(), name: 'Ghost', startsAt: startsAt(), prices: [] }),
     ).rejects.toMatchObject({ code: grpc.status.NOT_FOUND });
   });
+
+  it('publishes exactly once under concurrency', async () => {
+    const { venues } = await call<ListVenuesResponse>('listVenues');
+    const venueId = venues[0]!.id;
+    const unpriced = await call<Event>('createEvent', { venueId, name: 'Race', startsAt: startsAt(), prices: [] });
+    const { sections } = await call<EventLayout>('getEventLayout', { eventId: unpriced.id, includeDraft: true });
+    const draft = await call<Event>('createEvent', {
+      venueId,
+      name: 'Race priced',
+      startsAt: startsAt(),
+      prices: sections.map((s) => ({ sectionId: s.id, priceVnd: '1000000' })),
+    });
+
+    const results = await Promise.allSettled([
+      call<Event>('publishEvent', { eventId: draft.id }),
+      call<Event>('publishEvent', { eventId: draft.id }),
+    ]);
+    const won = results.filter((r): r is PromiseFulfilledResult<Event> => r.status === 'fulfilled');
+    const lost = results.filter((r): r is PromiseRejectedResult => r.status === 'rejected');
+    expect(won).toHaveLength(1);
+    expect(lost).toHaveLength(1);
+    expect(lost[0]!.reason).toMatchObject({ code: grpc.status.ALREADY_EXISTS });
+
+    const stored = await call<Event>('getEvent', { eventId: draft.id });
+    expect(stored.publishedAt).toBe(won[0]!.value.publishedAt);
+  });
 });

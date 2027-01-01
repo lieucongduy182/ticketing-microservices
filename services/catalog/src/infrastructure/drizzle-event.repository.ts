@@ -22,13 +22,22 @@ export class DrizzleEventRepository implements EventRepository {
     });
   }
 
-  /** Only status, publishedAt and prices change after creation. */
+  /** Only status, publishedAt and prices change after creation. The service publishes through `publish`. */
   async save(e: Event): Promise<void> {
     await this.db.transaction(async (tx) => {
       await tx.update(events).set({ status: e.status, publishedAt: e.publishedAt }).where(eq(events.id, e.id));
       await tx.delete(eventPrices).where(eq(eventPrices.eventId, e.id));
       await this.writePrices(tx, e);
     });
+  }
+
+  async publish(e: Event): Promise<boolean> {
+    const rows = await this.db
+      .update(events)
+      .set({ status: 'PUBLISHED', publishedAt: e.publishedAt })
+      .where(and(eq(events.id, e.id), eq(events.status, 'DRAFT')))
+      .returning({ id: events.id });
+    return rows.length > 0;
   }
 
   async findById(id: string): Promise<Event | null> {

@@ -39,6 +39,12 @@ export class InMemoryEvents implements EventRepository {
     if (i < 0) throw new Error('save of unknown event');
     this.items[i] = cloneEvent(e);
   }
+  async publish(e: Event) {
+    const i = this.items.findIndex((x) => x.id === e.id);
+    if (i < 0 || this.items[i]!.status !== 'DRAFT') return false;
+    this.items[i] = cloneEvent(e);
+    return true;
+  }
   async findById(id: string) {
     const e = this.items.find((x) => x.id === id);
     return e ? cloneEvent(e) : null;
