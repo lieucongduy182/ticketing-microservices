@@ -1,6 +1,6 @@
 .PHONY: envs up up-all down keys gen test lint e2e go-test go-lint go-lint-fixture
 
-SERVICE_ENVS := $(foreach s,identity catalog api-gateway,services/$(s)/.env)
+SERVICE_ENVS := $(foreach s,identity catalog api-gateway seat-inventory,services/$(s)/.env)
 
 .env:
 	install -m 600 .env.example .env
