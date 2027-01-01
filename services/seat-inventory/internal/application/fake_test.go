@@ -46,8 +46,10 @@ type fakeStore struct {
 	mu       sync.Mutex
 	st       state
 	rowLocks map[string]*sync.Mutex
-	// beforeLockSeats lets a test line up concurrent transactions just before they take seat locks.
-	beforeLockSeats func()
+	// Test hooks that line up concurrent transactions: just before LockSeats, and just after a
+	// transaction takes its first seat lock.
+	beforeLockSeats    func()
+	afterFirstSeatLock func()
 }
 
 func newFakeStore() *fakeStore {
@@ -146,10 +148,11 @@ func (f *fakeStore) holds() []domain.Hold {
 }
 
 type fakeTx struct {
-	f      *fakeStore
-	ops    []func(*state) error
-	locked map[string]bool
-	held   []*sync.Mutex
+	f           *fakeStore
+	ops         []func(*state) error
+	locked      map[string]bool
+	held        []*sync.Mutex
+	seatsLocked bool
 }
 
 // view is what the next statement sees: the latest committed state plus this transaction's writes.
@@ -201,6 +204,16 @@ func (t *fakeTx) unlockAll() {
 	}
 }
 
+func (t *fakeTx) lockSeat(eventID, seatID string) {
+	t.lock("seat:" + eventID + "/" + seatID)
+	if !t.seatsLocked {
+		t.seatsLocked = true
+		if t.f.afterFirstSeatLock != nil {
+			t.f.afterFirstSeatLock()
+		}
+	}
+}
+
 func holdKey(id string) string { return "hold:" + id }
 
 func copyHold(h domain.Hold) *domain.Hold {
@@ -211,6 +224,15 @@ func copyHold(h domain.Hold) *domain.Hold {
 func (t *fakeTx) HoldByKey(userID, key string) (*domain.Hold, error) {
 	for _, h := range t.view().holds {
 		if h.UserID == userID && h.IdempotencyKey == key {
+			return copyHold(h), nil
+		}
+	}
+	return nil, nil
+}
+
+func (t *fakeTx) ActiveHold(eventID, userID string) (*domain.Hold, error) {
+	for _, h := range t.view().holds {
+		if h.EventID == eventID && h.UserID == userID && h.Status == domain.HoldActive {
 			return copyHold(h), nil
 		}
 	}
@@ -270,7 +292,7 @@ func (t *fakeTx) LockSeats(eventID string, sortedIDs []string) ([]domain.Seat, e
 		t.f.beforeLockSeats()
 	}
 	for _, id := range sortedIDs {
-		t.lock("seat:" + eventID + "/" + id)
+		t.lockSeat(eventID, id)
 	}
 	v := t.view()
 	var out []domain.Seat
@@ -283,7 +305,19 @@ func (t *fakeTx) LockSeats(eventID string, sortedIDs []string) ([]domain.Seat, e
 	return out, nil
 }
 
+// FreeSeats locks the rows it updates in descending seat order, standing in for Postgres's arbitrary
+// scan order, so a caller that did not lock them with LockSeats first can deadlock here.
 func (t *fakeTx) FreeSeats(holdID string) error {
+	var keys []seatKey
+	for k, s := range t.view().seats {
+		if s.HoldID == holdID && s.Status == domain.SeatHeld {
+			keys = append(keys, k)
+		}
+	}
+	slices.SortFunc(keys, func(a, b seatKey) int { return cmp.Compare(b.seatID, a.seatID) })
+	for _, k := range keys {
+		t.lockSeat(k.eventID, k.seatID)
+	}
 	return t.write(func(st *state) error {
 		for k, s := range st.seats {
 			if s.HoldID == holdID && s.Status == domain.SeatHeld {
@@ -308,6 +342,9 @@ func (t *fakeTx) SetHoldStatus(holdID string, status domain.HoldStatus) error {
 }
 
 func (t *fakeTx) TakeSeats(eventID, holdID string, seatIDs []string) error {
+	for _, id := range seatIDs {
+		t.lockSeat(eventID, id)
+	}
 	return t.write(func(st *state) error {
 		for _, id := range seatIDs {
 			k := seatKey{eventID, id}

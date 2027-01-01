@@ -7,7 +7,6 @@ import (
 	"log/slog"
 	"reflect"
 	"sync"
-	"sync/atomic"
 	"testing"
 	"time"
 
@@ -331,15 +330,7 @@ func TestHold_ConcurrentSameKeyReturnsSameHold(t *testing.T) {
 	f := newFixture(t)
 	f.hold(t, bob, []string{"s8"}, "b1") // materialize before the race
 
-	var arrived sync.WaitGroup
-	arrived.Add(2)
-	var calls atomic.Int32
-	f.store.beforeLockSeats = func() {
-		if calls.Add(1) <= 2 {
-			arrived.Done()
-			arrived.Wait()
-		}
-	}
+	f.store.beforeLockSeats = rendezvous(2, time.Second)
 
 	type result struct {
 		h   domain.Hold
@@ -368,4 +359,122 @@ func TestHold_ConcurrentSameKeyReturnsSameHold(t *testing.T) {
 	if active != 1 {
 		t.Fatalf("want 1 ACTIVE hold, got %d", active)
 	}
+}
+
+// rendezvous lets the first n callers wait for each other, at most wait long: a caller blocked
+// elsewhere (correctly queued on a lock) must not hang the test.
+func rendezvous(n int, wait time.Duration) func() {
+	var mu sync.Mutex
+	arrived := 0
+	all := make(chan struct{})
+	return func() {
+		mu.Lock()
+		arrived++
+		mine := arrived
+		if arrived == n {
+			close(all)
+		}
+		mu.Unlock()
+		if mine > n {
+			return
+		}
+		select {
+		case <-all:
+		case <-time.After(wait):
+		}
+	}
+}
+
+// within fails the test if fn has not returned in time, so a deadlock fails fast instead of hanging.
+func within(t *testing.T, d time.Duration, what string, fn func()) {
+	t.Helper()
+	done := make(chan struct{})
+	go func() {
+		fn()
+		close(done)
+	}()
+	select {
+	case <-done:
+	case <-time.After(d):
+		t.Fatalf("%s: still blocked after %v (deadlock?)", what, d)
+	}
+}
+
+func TestRelease_ConcurrentWithHoldNoDeadlock(t *testing.T) {
+	for i := range 20 {
+		f := newFixture(t)
+		h := f.hold(t, alice, []string{"s1", "s2"}, "k1")
+		f.store.afterFirstSeatLock = rendezvous(2, 20*time.Millisecond)
+
+		var releaseErr, holdErr error
+		within(t, 2*time.Second, fmt.Sprintf("iteration %d", i), func() {
+			var wg sync.WaitGroup
+			wg.Go(func() { releaseErr = f.svc.Release(f.ctx, alice, h.ID) })
+			wg.Go(func() { _, holdErr = f.svc.Hold(f.ctx, bob, evA, []string{"s1", "s2"}, "b1") })
+			wg.Wait()
+		})
+		if releaseErr != nil {
+			t.Fatalf("release: %v", releaseErr)
+		}
+		if holdErr != nil {
+			wantKind(t, holdErr, domainerr.KindConflict)
+		}
+	}
+}
+
+// lockHoldInTx holds a hold row lock in an open transaction until the returned func is called.
+func lockHoldInTx(t *testing.T, f *fixture, holdID string) (unlock func()) {
+	t.Helper()
+	locked, release, done := make(chan struct{}), make(chan struct{}), make(chan struct{})
+	go func() {
+		defer close(done)
+		_ = f.store.InTx(f.ctx, func(tx application.Tx) error {
+			if _, err := tx.LockHold(holdID); err != nil {
+				return err
+			}
+			close(locked)
+			<-release
+			return nil
+		})
+	}()
+	<-locked
+	return func() {
+		close(release)
+		<-done
+	}
+}
+
+func TestSweep_SkipsLockedHold(t *testing.T) {
+	f := newFixture(t)
+	h := f.hold(t, alice, []string{"s1"}, "k1")
+	f.clock.advance(11 * time.Minute)
+	unlock := lockHoldInTx(t, f, h.ID)
+
+	within(t, time.Second, "sweep", func() {
+		n, err := f.svc.Sweep(f.ctx, 100)
+		if err != nil || n != 0 {
+			t.Errorf("sweep while locked: %d %v", n, err)
+		}
+	})
+	unlock()
+
+	n, err := f.svc.Sweep(f.ctx, 100)
+	if err != nil || n != 1 {
+		t.Fatalf("sweep after unlock: %d %v", n, err)
+	}
+	f.wantSeat(t, "s1", domain.SeatAvailable, "")
+}
+
+func TestMyHold_DoesNotBlockOnLockedHold(t *testing.T) {
+	f := newFixture(t)
+	h := f.hold(t, alice, []string{"s1"}, "k1")
+	unlock := lockHoldInTx(t, f, h.ID)
+	defer unlock()
+
+	within(t, time.Second, "my hold", func() {
+		got, err := f.svc.MyHold(f.ctx, alice, evA)
+		if err != nil || got.ID != h.ID {
+			t.Errorf("got %q %v", got.ID, err)
+		}
+	})
 }

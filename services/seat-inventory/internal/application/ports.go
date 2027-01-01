@@ -27,14 +27,20 @@ type Store interface {
 }
 
 // Tx is one transaction opened by Store.InTx; every method uses the context InTx captured.
-// Lock order is always hold rows first, then seat rows sorted by seat ID, so concurrent requests on
-// overlapping seats queue instead of deadlocking. Hold lookups that find nothing return (nil, nil).
+// Every path locks hold rows first, then seat rows with LockSeats in (event_id, seat_id) order, and
+// only then writes seats, so concurrent requests on overlapping seats queue instead of deadlocking.
+// Hold lookups that find nothing return (nil, nil).
 // Returned holds carry SeatIDs sorted, because Hold.SameRequest compares them in order.
 type Tx interface {
 	// HoldByKey reads the user's hold with this idempotency key in any status, without locking.
 	HoldByKey(userID, key string) (*domain.Hold, error)
+	// ActiveHold reads the user's ACTIVE hold for the event without locking, whether or not its
+	// deadline has passed.
+	ActiveHold(eventID, userID string) (*domain.Hold, error)
 	// LockLiveOrActiveHold locks (FOR UPDATE) the user's ACTIVE hold for the event, whether or not its
-	// deadline has passed: an unswept expired hold still owns its seats and must be replaced.
+	// deadline has passed: an unswept expired hold still owns its seats and must be replaced. If the
+	// row stops being ACTIVE while waiting for the lock it returns nil, as `WHERE status='ACTIVE'
+	// FOR UPDATE` re-checks the row; Hold relies on this when a concurrent request replaced it.
 	LockLiveOrActiveHold(eventID, userID string) (*domain.Hold, error)
 	// LockHold locks (FOR UPDATE) a hold by ID in any status.
 	LockHold(holdID string) (*domain.Hold, error)
@@ -45,7 +51,8 @@ type Tx interface {
 	// returns them sorted. IDs unknown to the event are omitted, so domain.Decide reports them.
 	LockSeats(eventID string, sortedIDs []string) ([]domain.Seat, error)
 	// FreeSeats sets seats back to AVAILABLE only WHERE hold_id = holdID AND status = 'HELD' (fencing),
-	// so a stale hold can never free seats another hold has since taken.
+	// so a stale hold can never free seats another hold has since taken. Callers lock those seats with
+	// LockSeats first: the UPDATE would otherwise lock rows in scan order and could deadlock.
 	FreeSeats(holdID string) error
 	SetHoldStatus(holdID string, s domain.HoldStatus) error
 	// TakeSeats marks the seats HELD by holdID. Callers lock them with LockSeats first.

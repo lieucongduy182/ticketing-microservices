@@ -135,6 +135,9 @@ func (s *Service) Release(ctx context.Context, userID, holdID string) error {
 		if h.Status != domain.HoldActive {
 			return nil
 		}
+		if _, err := tx.LockSeats(h.EventID, h.SeatIDs); err != nil {
+			return err
+		}
 		if err := tx.FreeSeats(h.ID); err != nil {
 			return err
 		}
@@ -146,7 +149,7 @@ func (s *Service) MyHold(ctx context.Context, userID, eventID string) (domain.Ho
 	now := s.clock.Now()
 	var result domain.Hold
 	err := s.store.InTx(ctx, func(tx Tx) error {
-		h, err := tx.LockLiveOrActiveHold(eventID, userID)
+		h, err := tx.ActiveHold(eventID, userID)
 		if err != nil {
 			return err
 		}
