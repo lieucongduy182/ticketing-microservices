@@ -42,3 +42,5 @@ a { color: #0b5fff; }
 .seatmap-total { border-top: 1px solid #e5e5e5; padding-top: 0.75rem; }
 .seatmap-panel button { width: 100%; }
 .seatmap-panel .error { margin-bottom: 0.75rem; }
+.seatmap-stage-bar rect { fill: #262626; }
+.seatmap-stage-bar text { fill: #fff; font-size: 22px; font-weight: 600; letter-spacing: 0.3em; }

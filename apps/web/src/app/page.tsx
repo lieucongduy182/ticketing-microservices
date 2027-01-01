@@ -1,3 +1,4 @@
+import Link from 'next/link';
 import { apiFetch } from '../lib/api';
 import { type EventSummary, lowestPrice } from '../lib/events';
 import { formatStart, formatVnd } from '../lib/format';
@@ -20,7 +21,9 @@ export default async function HomePage() {
             const from = lowestPrice(e);
             return (
               <li key={e.id}>
-                <h2>{e.name}</h2>
+                <h2>
+                  <Link href={`/events/${e.id}`}>{e.name}</Link>
+                </h2>
                 <p className="muted">{e.venueName}</p>
                 <p className="muted">{formatStart(e.startsAt)}</p>
                 {from && <p>From {formatVnd(from)}</p>}

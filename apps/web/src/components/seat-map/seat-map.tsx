@@ -17,12 +17,20 @@ export function SeatMap({ layout, max = SEAT_CAP }: { layout: EventLayout; max?:
     () =>
       new Map(
         layout.sections.flatMap((section) =>
-          section.seats.map((seat) => [seat.id, { ...seat, code: section.code, priceVnd: section.priceVnd }] as const),
+          section.seats.map(
+            (seat) =>
+              [seat.id, { ...seat, code: section.code, priceVnd: section.priceVnd }] as const,
+          ),
         ),
       ),
     [layout.sections],
   );
   const active = layout.sections.find((s) => s.id === activeId);
+
+  const show = (sectionId: string | null) => {
+    setActiveId(sectionId);
+    setCapReached(false);
+  };
 
   const toggle = (seatId: string) => {
     const result = toggleSeat(selected, seatId, max);
@@ -42,14 +50,17 @@ export function SeatMap({ layout, max = SEAT_CAP }: { layout: EventLayout; max?:
             color={colors.get(active.id)!}
             selected={selected}
             onToggle={toggle}
-            onBack={() => setActiveId(null)}
+            onBack={() => show(null)}
           />
         ) : (
-          <Overview venue={layout.venue} sections={layout.sections} colors={colors} onOpen={setActiveId} />
+          <Overview venue={layout.venue} sections={layout.sections} colors={colors} onOpen={show} />
         )}
         <Legend />
       </div>
-      <SelectionPanel seats={selectedSeats} error={capReached ? `You can select up to ${max} seats` : null} />
+      <SelectionPanel
+        seats={selectedSeats}
+        error={capReached ? `You can select up to ${max} seats` : null}
+      />
     </div>
   );
 }

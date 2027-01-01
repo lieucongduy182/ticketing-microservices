@@ -36,6 +36,7 @@ const PALETTE = ['#e63946', '#f4a261', '#8e7dbe', '#2a9d8f', '#457b9d', '#6b7280
 const LAST_COLOR = PALETTE[PALETTE.length - 1];
 
 export const sectionBounds = (section: LayoutSection, padding = 20): Bounds => {
+  if (section.seats.length === 0) return { x: 0, y: 0, width: 0, height: 0 };
   const xs = section.seats.map((s) => s.x);
   const ys = section.seats.map((s) => s.y);
   const minX = Math.min(...xs);
@@ -49,7 +50,9 @@ export const sectionBounds = (section: LayoutSection, padding = 20): Bounds => {
 };
 
 export const tierColors = (sections: LayoutSection[]): Map<string, string> => {
-  const prices = [...new Set(sections.flatMap((s) => (s.priceVnd === null ? [] : [s.priceVnd])))].sort((a, b) => {
+  const prices = [
+    ...new Set(sections.flatMap((s) => (s.priceVnd === null ? [] : [s.priceVnd]))),
+  ].sort((a, b) => {
     const diff = BigInt(b) - BigInt(a);
     return diff > 0n ? 1 : diff < 0n ? -1 : 0;
   });
@@ -77,9 +80,9 @@ export const pressable = (onPress: () => void) => ({
   tabIndex: 0,
   onClick: onPress,
   onKeyDown: (e: KeyboardEvent) => {
-    if (e.key === 'Enter' || e.key === ' ') {
-      e.preventDefault();
-      onPress();
-    }
+    if (e.key !== 'Enter' && e.key !== ' ') return;
+    e.preventDefault();
+    // A held key auto-repeats; toggling on every repeat would flip the seat on and off.
+    if (!e.repeat) onPress();
   },
 });

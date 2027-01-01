@@ -22,11 +22,19 @@ describe('sectionBounds', () => {
     };
     expect(sectionBounds(s, 20)).toEqual({ x: 80, y: 30, width: 80, height: 65 });
   });
+
+  it('gives a section without seats finite, empty bounds', () => {
+    expect(sectionBounds(section('empty', '1'))).toEqual({ x: 0, y: 0, width: 0, height: 0 });
+  });
 });
 
 describe('tierColors', () => {
   it('colors distinct prices from the most expensive down', () => {
-    const colors = tierColors([section('cheap', '800000'), section('top', '2500000'), section('mid', '1800000')]);
+    const colors = tierColors([
+      section('cheap', '800000'),
+      section('top', '2500000'),
+      section('mid', '1800000'),
+    ]);
     expect(colors.get('top')).toBe('#e63946');
     expect(colors.get('mid')).toBe('#f4a261');
     expect(colors.get('cheap')).toBe('#8e7dbe');
