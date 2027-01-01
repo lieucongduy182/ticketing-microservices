@@ -7,6 +7,15 @@ export function Legend() {
       <li>
         <span className="seatmap-dot seat-selected" /> Selected
       </li>
+      <li>
+        <span className="seatmap-dot seat-mine" /> Your hold
+      </li>
+      <li>
+        <span className="seatmap-dot seat-held" /> Held
+      </li>
+      <li>
+        <span className="seatmap-dot seat-sold" /> Sold
+      </li>
     </ul>
   );
 }

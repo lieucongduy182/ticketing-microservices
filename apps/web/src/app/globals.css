@@ -30,10 +30,15 @@ a { color: #0b5fff; }
 .seat-available { fill: #fff; stroke: #2a9d8f; }
 .seat-available:hover { fill: #d8f0ed; }
 .seat-selected { fill: #0b5fff; stroke: #0b5fff; }
+.seat-mine { fill: #cfe0ff; stroke: #0b5fff; }
 .seat-held { fill: #f4a261; stroke: #f4a261; cursor: not-allowed; }
 .seat-sold { fill: #d4d4d4; stroke: #d4d4d4; cursor: not-allowed; }
 .seatmap-dot { border: 1.5px solid; box-sizing: border-box; }
 .seatmap-dot.seat-available { background: #fff; border-color: #2a9d8f; }
+.seatmap-dot.seat-mine { background: #cfe0ff; border-color: #0b5fff; }
+.seatmap-dot.seat-held { background: #f4a261; border-color: #f4a261; }
+.seatmap-dot.seat-sold { background: #d4d4d4; border-color: #d4d4d4; }
+.seatmap-hold { display: flex; justify-content: space-between; margin: 0.75rem 0 0.5rem; }
 .seatmap-dot.seat-selected { background: #0b5fff; border-color: #0b5fff; }
 .seatmap-legend { list-style: none; display: flex; gap: 1rem; padding: 0; margin: 0.75rem 0 0; color: #666; font-size: 0.9rem; }
 .seatmap-panel h2 { margin: 0 0 0.75rem; font-size: 1.1rem; }

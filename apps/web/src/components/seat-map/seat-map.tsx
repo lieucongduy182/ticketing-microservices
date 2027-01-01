@@ -1,13 +1,24 @@
 'use client';
 
 import { useMemo, useState } from 'react';
+import { seatState } from '../../lib/holds';
 import { type EventLayout, SEAT_CAP, tierColors, toggleSeat } from '../../lib/seat-map';
 import { Legend } from './legend';
 import { Overview } from './overview';
+import { HoldPanel } from './hold-panel';
 import { SectionView } from './section-view';
 import { type SelectedSeat, SelectionPanel } from './selection-panel';
+import { useHolds } from './use-holds';
 
-export function SeatMap({ layout, max = SEAT_CAP }: { layout: EventLayout; max?: number }) {
+export function SeatMap({
+  eventId,
+  layout,
+  max = SEAT_CAP,
+}: {
+  eventId: string;
+  layout: EventLayout;
+  max?: number;
+}) {
   const [activeId, setActiveId] = useState<string | null>(null);
   const [selected, setSelected] = useState<string[]>([]);
   const [capReached, setCapReached] = useState(false);
@@ -25,11 +36,17 @@ export function SeatMap({ layout, max = SEAT_CAP }: { layout: EventLayout; max?:
       ),
     [layout.sections],
   );
+  const labels = useMemo(
+    () => new Map([...seatsById].map(([id, s]) => [id, `${s.code} · ${s.row}${s.number}`])),
+    [seatsById],
+  );
+  const holds = useHolds({ eventId, labels, selected, setSelected });
   const active = layout.sections.find((s) => s.id === activeId);
 
   const show = (sectionId: string | null) => {
     setActiveId(sectionId);
     setCapReached(false);
+    if (sectionId) void holds.reload();
   };
 
   const toggle = (seatId: string) => {
@@ -49,6 +66,7 @@ export function SeatMap({ layout, max = SEAT_CAP }: { layout: EventLayout; max?:
             section={active}
             color={colors.get(active.id)!}
             selected={selected}
+            stateOf={(id) => seatState(id, holds.availability, holds.myHold)}
             onToggle={toggle}
             onBack={() => show(null)}
           />
@@ -59,8 +77,20 @@ export function SeatMap({ layout, max = SEAT_CAP }: { layout: EventLayout; max?:
       </div>
       <SelectionPanel
         seats={selectedSeats}
-        error={capReached ? `You can select up to ${max} seats` : null}
-      />
+        error={capReached ? `You can select up to ${max} seats` : holds.error}
+        holdLabel={holds.myHold ? 'Update hold' : 'Hold seats'}
+        holdDisabled={selected.length === 0 || holds.busy}
+        onHold={holds.hold}
+      >
+        <HoldPanel
+          remaining={holds.remaining}
+          active={holds.myHold !== null}
+          expired={holds.expired}
+          notice={holds.notice}
+          busy={holds.busy}
+          onRelease={holds.release}
+        />
+      </SelectionPanel>
     </div>
   );
 }
