@@ -3,6 +3,7 @@
 **/.turbo
 **/.next
 **/.env
+**/.env.local
 .git
 .superpowers
 .worktrees

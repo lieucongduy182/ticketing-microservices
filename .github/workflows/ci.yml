@@ -38,9 +38,12 @@ jobs:
     runs-on: ubuntu-latest
     strategy:
       matrix:
-        service: [identity, api-gateway]
+        include:
+          - { name: identity, dockerfile: docker/node-service.Dockerfile, args: --build-arg SERVICE=identity }
+          - { name: api-gateway, dockerfile: docker/node-service.Dockerfile, args: --build-arg SERVICE=api-gateway }
+          - { name: web, dockerfile: docker/web.Dockerfile, args: --build-arg NEXT_PUBLIC_API_URL=http://localhost:4000 }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - run: docker build --build-arg SERVICE=${{ matrix.service }} -f docker/node-service.Dockerfile .
+      - run: docker build ${{ matrix.args }} -f ${{ matrix.dockerfile }} .

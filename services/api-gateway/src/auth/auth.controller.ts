@@ -10,7 +10,7 @@ import {
   UnauthorizedException,
   UseGuards,
 } from '@nestjs/common';
-import { ThrottlerGuard } from '@nestjs/throttler';
+import { SkipThrottle, ThrottlerGuard } from '@nestjs/throttler';
 import {
   type AuthTokens,
   type IdentityServiceClient,
@@ -90,6 +90,8 @@ export class AuthController {
     if (refreshToken) await firstValueFrom(this.identity.logout({ refreshToken }));
   }
 
+  // A read-only session probe the web header runs on load; the 10/min limit is meant for credential endpoints.
+  @SkipThrottle()
   @Get('me')
   async me(@CurrentUser() { id }: AuthUser) {
     const user = await firstValueFrom(this.identity.getUser({ userId: id }));

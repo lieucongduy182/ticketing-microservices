@@ -191,6 +191,19 @@ describe('auth endpoints (stubbed identity client)', () => {
     expect(identity.getUser).toHaveBeenCalledWith({ userId: 'u1' });
   });
 
+  it('GET /auth/me is not subject to the /auth throttle', async () => {
+    identity.getUser.mockReturnValue(of(tokens.user));
+    const token = await accessToken();
+    const codes: number[] = [];
+    for (let i = 0; i < 12; i++) {
+      codes.push(
+        (await request(app.getHttpServer()).get('/auth/me').set('Authorization', `Bearer ${token}`))
+          .status,
+      );
+    }
+    expect(codes).toEqual(Array(12).fill(200));
+  });
+
   it('GET /auth/me maps an unknown user (gRPC NOT_FOUND) to 404', async () => {
     identity.getUser.mockReturnValue(throwError(() => serviceError(status.NOT_FOUND, 'User not found')));
     const res = await request(app.getHttpServer())

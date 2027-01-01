@@ -1,9 +1,10 @@
 'use client';
 
 import Link from 'next/link';
-import { usePathname, useRouter } from 'next/navigation';
+import { useRouter } from 'next/navigation';
 import { useEffect, useState } from 'react';
-import { ApiError, apiFetch } from '../lib/api';
+import { ApiError, apiFetch, refresh } from '../lib/api';
+import { notifyAuthChanged, onAuthChanged } from '../lib/auth-events';
 import type { CurrentUser } from '../lib/events';
 
 // /auth/* calls never auto-refresh, so an expired access token is refreshed explicitly here.
@@ -13,7 +14,7 @@ const loadMe = async (): Promise<CurrentUser | null> => {
       return await apiFetch<CurrentUser>('/auth/me');
     } catch (e) {
       if (!(e instanceof ApiError) || e.status !== 401) throw e;
-      await apiFetch('/auth/refresh', { method: 'POST' });
+      if (!(await refresh())) return null;
       return await apiFetch<CurrentUser>('/auth/me');
     }
   } catch {
@@ -22,21 +23,23 @@ const loadMe = async (): Promise<CurrentUser | null> => {
 };
 
 export function Header() {
-  const pathname = usePathname();
   const router = useRouter();
   const [user, setUser] = useState<CurrentUser | null>(null);
 
   useEffect(() => {
     let live = true;
-    void loadMe().then((u) => live && setUser(u));
+    const load = () => void loadMe().then((u) => live && setUser(u));
+    load();
+    const off = onAuthChanged(load);
     return () => {
       live = false;
+      off();
     };
-  }, [pathname]);
+  }, []);
 
   const logout = async () => {
     await apiFetch('/auth/logout', { method: 'POST' }).catch(() => undefined);
-    setUser(null);
+    notifyAuthChanged();
     router.refresh();
   };
 

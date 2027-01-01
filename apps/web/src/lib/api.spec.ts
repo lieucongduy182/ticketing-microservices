@@ -25,6 +25,21 @@ describe('apiFetch', () => {
     expect(fetchMock.mock.calls[1]![1]).toMatchObject({ method: 'POST', credentials: 'include' });
   });
 
+  it('two concurrent 401s share exactly one refresh', async () => {
+    fetchMock.mockImplementation(async (url) => {
+      const path = String(url).replace(/^https?:\/\/[^/]+/, '');
+      if (path === '/auth/refresh') return json(200, {});
+      return fetchMock.mock.calls.filter(([u]) => String(u).endsWith(path)).length <= 1
+        ? unauthorized()
+        : json(200, { ok: path });
+    });
+    await expect(Promise.all([apiFetch('/events/a'), apiFetch('/events/b')])).resolves.toEqual([
+      { ok: '/events/a' },
+      { ok: '/events/b' },
+    ]);
+    expect(calls().filter((p) => p === '/auth/refresh')).toHaveLength(1);
+  });
+
   it('throws ApiError 401 when the retry is also 401, with exactly one refresh', async () => {
     fetchMock
       .mockResolvedValueOnce(unauthorized())

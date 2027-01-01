@@ -29,7 +29,7 @@ const send = (path: string, init: RequestInit = {}) =>
 
 // Concurrent 401s share one refresh: the refresh token rotates, so a second parallel call would look like reuse.
 let refreshing: Promise<boolean> | null = null;
-const refresh = () =>
+export const refresh = () =>
   (refreshing ??= send('/auth/refresh', { method: 'POST' })
     .then((r) => r.ok)
     .catch(() => false)

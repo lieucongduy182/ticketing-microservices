@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { type FormEvent, useState, useSyncExternalStore } from 'react';
 import { ApiError, apiFetch } from '../lib/api';
+import { notifyAuthChanged } from '../lib/auth-events';
 
 const COPY = {
   login: { title: 'Log in', submit: 'Log in', other: '/register', otherText: 'Create an account' },
@@ -32,6 +33,7 @@ export function AuthForm({ mode }: { mode: 'login' | 'register' }) {
         method: 'POST',
         body: JSON.stringify({ email: form.get('email'), password: form.get('password') }),
       });
+      notifyAuthChanged();
       router.push('/');
       router.refresh();
     } catch (e) {
