@@ -8,10 +8,10 @@ const integration = process.env.INT === '1';
 export default defineConfig({
   test: {
     globals: true,
-    include: [integration ? 'src/**/*.int-spec.ts' : 'src/**/*.spec.ts'],
+    include: [integration ? 'src/**/*.int-spec.ts' : 'src/**/*.spec.{ts,tsx}'],
     testTimeout: integration ? 120_000 : 5_000,
     hookTimeout: integration ? 120_000 : 10_000,
   },
-  // SWC emits the decorator metadata Nest needs; esbuild does not.
-  plugins: [swc.vite({ module: { type: 'es6' } })],
+  // SWC emits the decorator metadata Nest needs; esbuild does not. The automatic JSX runtime serves web's .tsx specs.
+  plugins: [swc.vite({ module: { type: 'es6' }, jsc: { transform: { react: { runtime: 'automatic' } } } })],
 });

@@ -5,7 +5,7 @@ const when = new Intl.DateTimeFormat('en-GB', {
   timeZone: 'Asia/Ho_Chi_Minh',
 });
 
-// Prices cross the wire as integer strings; real ticket prices are far below 2^53, so Number() is exact.
-export const formatVnd = (priceVnd: string) => vnd.format(Number(priceVnd));
+// Prices cross the wire as integer strings; BigInt keeps sums exact. Only draft sections have no price.
+export const formatVnd = (priceVnd: string | null) => (priceVnd === null ? 'No price' : vnd.format(BigInt(priceVnd)));
 
 export const formatStart = (iso: string) => when.format(new Date(iso));
