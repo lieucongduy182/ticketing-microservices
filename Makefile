@@ -1,4 +1,4 @@
-.PHONY: envs up up-all down keys gen test lint e2e go-test go-lint go-lint-fixture
+.PHONY: envs up up-all down keys gen test test-scripts lint e2e go-test go-lint go-lint-fixture
 
 SERVICE_ENVS := $(foreach s,identity catalog api-gateway seat-inventory,services/$(s)/.env)
 
@@ -28,8 +28,11 @@ keys: .env
 gen:
 	pnpm --filter @ticketing/contracts gen
 
-test: go-test
+test: test-scripts go-test
 	pnpm test
+
+test-scripts:
+	./scripts/merge-env.test.sh
 
 lint: go-lint
 	pnpm lint

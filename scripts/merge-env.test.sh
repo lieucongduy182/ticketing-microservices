@@ -15,7 +15,7 @@ fail() { echo "FAIL: $1"; exit 1; }
 grep -qx 'NEW_KEY=fresh' "$tmp/target" || fail "missing key was not appended"
 grep -qx 'A=custom' "$tmp/target" || fail "existing value was changed"
 [ "$(grep -c '^A=' "$tmp/target")" = 1 ] || fail "existing key was duplicated"
-[ "$(stat -f %Lp "$tmp/target" 2>/dev/null || stat -c %a "$tmp/target")" = 600 ] || fail "mode is not 600"
+[ "$(stat -c %a "$tmp/target" 2>/dev/null || stat -f %Lp "$tmp/target")" = 600 ] || fail "mode is not 600"
 case "$out" in *fresh*|*custom*) fail "values were printed" ;; esac
 
 "$here/merge-env.sh" "$tmp/example" "$tmp/target" >/dev/null

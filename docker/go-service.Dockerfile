@@ -12,6 +12,4 @@ RUN --mount=type=cache,target=/go/pkg/mod --mount=type=cache,target=/root/.cache
 
 FROM gcr.io/distroless/static-debian13:nonroot
 COPY --from=build /out/ /app/
-USER nonroot
-EXPOSE 50053 4003
 ENTRYPOINT ["/app/entrypoint"]
