@@ -27,11 +27,17 @@ type Store interface {
 }
 
 // Tx is one transaction opened by Store.InTx; every method uses the context InTx captured.
-// Every path locks hold rows first, then seat rows with LockSeats in (event_id, seat_id) order, and
-// only then writes seats, so concurrent requests on overlapping seats queue instead of deadlocking.
+// Lock order is user lock (Hold only), then hold rows, then seat rows with LockSeats in
+// (event_id, seat_id) order, and only then seat writes, so concurrent requests on overlapping seats
+// queue instead of deadlocking.
 // Hold lookups that find nothing return (nil, nil).
 // Returned holds carry SeatIDs sorted, because Hold.SameRequest compares them in order.
 type Tx interface {
+	// LockUser takes a per-(event,user) lock held until the transaction ends. Hold takes it as its
+	// first statement, so a user's concurrent Holds run one after another and the later one reads the
+	// earlier one's committed hold and replaces it. Release and Sweep never take it, which keeps the
+	// lock order acyclic.
+	LockUser(eventID, userID string) error
 	// HoldByKey reads the user's hold with this idempotency key in any status, without locking.
 	HoldByKey(userID, key string) (*domain.Hold, error)
 	// ActiveHold reads the user's ACTIVE hold for the event without locking, whether or not its
@@ -39,8 +45,9 @@ type Tx interface {
 	ActiveHold(eventID, userID string) (*domain.Hold, error)
 	// LockLiveOrActiveHold locks (FOR UPDATE) the user's ACTIVE hold for the event, whether or not its
 	// deadline has passed: an unswept expired hold still owns its seats and must be replaced. If the
-	// row stops being ACTIVE while waiting for the lock it returns nil, as `WHERE status='ACTIVE'
-	// FOR UPDATE` re-checks the row; Hold relies on this when a concurrent request replaced it.
+	// row stops being ACTIVE while waiting for the lock (Release or Sweep ended it) it returns nil, as
+	// `WHERE status='ACTIVE' FOR UPDATE` re-checks the row. It cannot see a hold inserted by a
+	// transaction still in flight; LockUser is what orders a user's concurrent Holds.
 	LockLiveOrActiveHold(eventID, userID string) (*domain.Hold, error)
 	// LockHold locks (FOR UPDATE) a hold by ID in any status.
 	LockHold(holdID string) (*domain.Hold, error)

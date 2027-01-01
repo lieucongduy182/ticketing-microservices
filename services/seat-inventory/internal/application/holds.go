@@ -35,6 +35,9 @@ func (s *Service) Hold(ctx context.Context, userID, eventID string, seatIDs []st
 	now := s.clock.Now().Truncate(time.Microsecond)
 	var result domain.Hold
 	err = s.store.InTx(ctx, func(tx Tx) error {
+		if err := tx.LockUser(eventID, userID); err != nil {
+			return err
+		}
 		old, err := tx.LockLiveOrActiveHold(eventID, userID)
 		if err != nil {
 			return err

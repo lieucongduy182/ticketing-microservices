@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"log/slog"
 	"reflect"
+	"slices"
 	"sync"
 	"testing"
 	"time"
@@ -330,7 +331,7 @@ func TestHold_ConcurrentSameKeyReturnsSameHold(t *testing.T) {
 	f := newFixture(t)
 	f.hold(t, bob, []string{"s8"}, "b1") // materialize before the race
 
-	f.store.beforeLockSeats = rendezvous(2, time.Second)
+	f.store.beforeLockSeats = rendezvous(2, 100*time.Millisecond)
 
 	type result struct {
 		h   domain.Hold
@@ -358,6 +359,44 @@ func TestHold_ConcurrentSameKeyReturnsSameHold(t *testing.T) {
 	}
 	if active != 1 {
 		t.Fatalf("want 1 ACTIVE hold, got %d", active)
+	}
+}
+
+// Without the per-(event,user) lock both requests read "no old hold" before either commits, and the
+// later one then finds its own seats taken by the earlier one.
+func TestHold_ConcurrentSameUserOverlappingSeatsReplaces(t *testing.T) {
+	f := newFixture(t)
+	f.hold(t, bob, []string{"s8"}, "b1") // materialize before the race
+
+	f.store.beforeLockSeats = rendezvous(2, 100*time.Millisecond)
+
+	requests := [][]string{{"s1", "s2"}, {"s2", "s3"}}
+	holds := make([]domain.Hold, 2)
+	errs := make([]error, 2)
+	var wg sync.WaitGroup
+	for i, seats := range requests {
+		wg.Go(func() { holds[i], errs[i] = f.svc.Hold(f.ctx, alice, evA, seats, fmt.Sprintf("k%d", i)) })
+	}
+	wg.Wait()
+	if errs[0] != nil || errs[1] != nil {
+		t.Fatalf("errors: %v / %v", errs[0], errs[1])
+	}
+	survivor, replaced := f.store.hold(holds[0].ID), f.store.hold(holds[1].ID)
+	if survivor.Status != domain.HoldActive {
+		survivor, replaced = replaced, survivor
+	}
+	if survivor.Status != domain.HoldActive || replaced.Status != domain.HoldReleased {
+		t.Fatalf("want one ACTIVE and one RELEASED, got %s and %s", survivor.Status, replaced.Status)
+	}
+	if !survivor.ExpiresAt.Equal(replaced.ExpiresAt) {
+		t.Fatalf("survivor deadline %v, want inherited %v", survivor.ExpiresAt, replaced.ExpiresAt)
+	}
+	for _, s := range []string{"s1", "s2", "s3"} {
+		want, holdID := domain.SeatAvailable, ""
+		if slices.Contains(survivor.SeatIDs, s) {
+			want, holdID = domain.SeatHeld, survivor.ID
+		}
+		f.wantSeat(t, s, want, holdID)
 	}
 }
 

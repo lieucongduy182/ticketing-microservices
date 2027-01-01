@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"slices"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/lieucongduy182/ticketing-microservices/services/seat-inventory/internal/application"
@@ -221,6 +222,11 @@ func copyHold(h domain.Hold) *domain.Hold {
 	return &h
 }
 
+func (t *fakeTx) LockUser(eventID, userID string) error {
+	t.lock("user:" + eventID + "/" + userID)
+	return nil
+}
+
 func (t *fakeTx) HoldByKey(userID, key string) (*domain.Hold, error) {
 	for _, h := range t.view().holds {
 		if h.UserID == userID && h.IdempotencyKey == key {
@@ -401,9 +407,8 @@ type fakeClock struct{ now time.Time }
 func (c *fakeClock) Now() time.Time          { return c.now }
 func (c *fakeClock) advance(d time.Duration) { c.now = c.now.Add(d) }
 
-type seqIDs struct{ n int }
+type seqIDs struct{ n atomic.Int64 }
 
 func (s *seqIDs) NewID() string {
-	s.n++
-	return fmt.Sprintf("hold-%02d", s.n)
+	return fmt.Sprintf("hold-%02d", s.n.Add(1))
 }

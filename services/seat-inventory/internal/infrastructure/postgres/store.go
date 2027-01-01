@@ -151,6 +151,15 @@ func (t *txn) queryHold(op, sql string, args ...any) (*domain.Hold, error) {
 	return &h, nil
 }
 
+func (t *txn) LockUser(eventID, userID string) error {
+	_, err := t.tx.Exec(t.ctx,
+		`SELECT pg_advisory_xact_lock(hashtextextended($1::text || ':' || $2::text, 0))`, eventID, userID)
+	if err != nil {
+		return fmt.Errorf("lock user: %w", err)
+	}
+	return nil
+}
+
 func (t *txn) HoldByKey(userID, key string) (*domain.Hold, error) {
 	return t.queryHold("hold by key",
 		`SELECT `+holdColumns+` FROM holds WHERE user_id = $1 AND idempotency_key = $2`, userID, key)

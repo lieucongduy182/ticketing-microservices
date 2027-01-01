@@ -205,7 +205,7 @@ func TestRace_SameUserTwoKeys(t *testing.T) {
 			func() { h1, err1 = f.svc.Hold(f.ctx, user, eventID, seats[:1], newID()) },
 			func() { h2, err2 = f.svc.Hold(f.ctx, user, eventID, seats[1:], newID()) },
 		)
-		// Disjoint seats: the loser of the one-ACTIVE-hold race retries and replaces the winner.
+		// The user lock serializes the two Holds: the later one replaces the earlier one.
 		if err1 != nil || err2 != nil {
 			t.Fatalf("iteration %d: err1=%v err2=%v", i, err1, err2)
 		}
@@ -215,6 +215,56 @@ func TestRace_SameUserTwoKeys(t *testing.T) {
 		}
 		if f.holdStatus(t, h1.ID) == f.holdStatus(t, h2.ID) {
 			t.Fatalf("iteration %d: both holds %s", i, f.holdStatus(t, h1.ID))
+		}
+		f.assertConsistent(t, eventID)
+	}
+}
+
+func TestRace_SameUserOverlappingSeats(t *testing.T) {
+	t.Parallel()
+	raceSameUser(t, func(seats []string) ([]string, []string) { return seats[:2], seats[1:] })
+}
+
+func TestRace_SameUserIdenticalSeats(t *testing.T) {
+	t.Parallel()
+	raceSameUser(t, func(seats []string) ([]string, []string) { return seats[:2], seats[:2] })
+}
+
+// raceSameUser races two Holds by one user with fresh keys on a 3-seat event: both must succeed, the
+// later one replacing the earlier one and keeping its deadline.
+func raceSameUser(t *testing.T, pick func(seats []string) ([]string, []string)) {
+	t.Helper()
+	f := newFixture(t)
+	for i := range 50 {
+		eventID, seats := f.materializedEvent(t, 3)
+		user := newID()
+		reqA, reqB := pick(seats)
+		var hA, hB domain.Hold
+		var errA, errB error
+		race(
+			func() { hA, errA = f.svc.Hold(f.ctx, user, eventID, reqA, newID()) },
+			func() { hB, errB = f.svc.Hold(f.ctx, user, eventID, reqB, newID()) },
+		)
+		if errA != nil || errB != nil {
+			t.Fatalf("iteration %d: errA=%v errB=%v", i, errA, errB)
+		}
+		survivor, replaced := hA, hB
+		if f.holdStatus(t, survivor.ID) != domain.HoldActive {
+			survivor, replaced = hB, hA
+		}
+		if s := f.holdStatus(t, survivor.ID); s != domain.HoldActive {
+			t.Fatalf("iteration %d: no ACTIVE hold, survivor candidate is %s", i, s)
+		}
+		if s := f.holdStatus(t, replaced.ID); s != domain.HoldReleased {
+			t.Fatalf("iteration %d: replaced hold is %s, want RELEASED", i, s)
+		}
+		active := f.count(t, `SELECT count(*) FROM holds WHERE user_id = $1 AND event_id = $2 AND status = 'ACTIVE'`, user, eventID)
+		if active != 1 {
+			t.Fatalf("iteration %d: ACTIVE holds = %d, want 1", i, active)
+		}
+		f.wantSeats(t, eventID, survivor.SeatIDs, domain.SeatHeld, survivor.ID)
+		if !survivor.ExpiresAt.Equal(replaced.ExpiresAt) {
+			t.Fatalf("iteration %d: survivor expires %v, want the replaced hold's %v", i, survivor.ExpiresAt, replaced.ExpiresAt)
 		}
 		f.assertConsistent(t, eventID)
 	}
