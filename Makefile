@@ -1,4 +1,4 @@
-.PHONY: envs up up-all down keys gen test lint
+.PHONY: envs up up-all down keys gen test lint e2e
 
 SERVICE_ENVS := $(foreach s,identity catalog api-gateway,services/$(s)/.env)
 
@@ -30,3 +30,9 @@ test:
 
 lint:
 	pnpm lint
+
+# Phase 1 end-to-end: full stack, both seeds (idempotent), then Playwright with the seeded admin's credentials.
+e2e: up-all
+	pnpm --filter identity seed
+	pnpm --filter catalog seed
+	set -a; . services/identity/.env; set +a; pnpm --filter web exec playwright test

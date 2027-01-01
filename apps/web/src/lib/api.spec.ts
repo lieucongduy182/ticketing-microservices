@@ -70,6 +70,15 @@ describe('apiFetch', () => {
     expect(err).toMatchObject({ status: 400, code: 'INVALID_ARGUMENT', message: 'bad email' });
   });
 
+  it('exposes error details from the envelope', async () => {
+    fetchMock.mockResolvedValueOnce(
+      json(400, { error: { code: 'FAILED_PRECONDITION', message: 'unpriced', details: { missingSections: ['102'] } } }),
+    );
+    await expect(apiFetch('/admin/events/x/publish', { method: 'POST' })).rejects.toMatchObject({
+      details: { missingSections: ['102'] },
+    });
+  });
+
   it('resolves a 204 to undefined', async () => {
     fetchMock.mockResolvedValueOnce(json(204));
     await expect(apiFetch('/auth/logout', { method: 'POST' })).resolves.toBeUndefined();

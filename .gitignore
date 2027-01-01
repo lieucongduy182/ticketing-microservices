@@ -10,3 +10,5 @@ coverage/
 .next/
 packages/contracts/proto/
 services/*/.env
+test-results/
+playwright-report/

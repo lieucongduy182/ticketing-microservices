@@ -3,24 +3,10 @@
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useEffect, useState } from 'react';
-import { ApiError, apiFetch, refresh } from '../lib/api';
+import { apiFetch } from '../lib/api';
+import { loadMe } from '../lib/auth';
 import { notifyAuthChanged, onAuthChanged } from '../lib/auth-events';
 import type { CurrentUser } from '../lib/events';
-
-// /auth/* calls never auto-refresh, so an expired access token is refreshed explicitly here.
-const loadMe = async (): Promise<CurrentUser | null> => {
-  try {
-    try {
-      return await apiFetch<CurrentUser>('/auth/me');
-    } catch (e) {
-      if (!(e instanceof ApiError) || e.status !== 401) throw e;
-      if (!(await refresh())) return null;
-      return await apiFetch<CurrentUser>('/auth/me');
-    }
-  } catch {
-    return null;
-  }
-};
 
 export function Header() {
   const router = useRouter();
@@ -49,6 +35,7 @@ export function Header() {
       <nav>
         {user ? (
           <>
+            {user.role === 'ADMIN' && <Link href="/admin/events/new">New event</Link>}
             <span>{user.email}</span>
             <button type="button" onClick={logout}>
               Log out

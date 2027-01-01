@@ -3,6 +3,7 @@ export class ApiError extends Error {
     readonly status: number,
     readonly code: string,
     message: string,
+    readonly details?: unknown,
   ) {
     super(message);
     this.name = 'ApiError';
@@ -39,12 +40,13 @@ export const refresh = () =>
 
 const toError = async (res: Response) => {
   const body = (await res.json().catch(() => null)) as {
-    error?: { code?: string; message?: string };
+    error?: { code?: string; message?: string; details?: unknown };
   } | null;
   return new ApiError(
     res.status,
     body?.error?.code ?? 'UNKNOWN',
     body?.error?.message ?? res.statusText,
+    body?.error?.details,
   );
 };
 
