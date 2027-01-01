@@ -6,7 +6,7 @@
 
 **Architecture:** pnpm/Turborepo monorepo. Shared code lives once: `@ticketing/contracts` (protobuf + generated TS), `@ticketing/ddd` (domain base types), `@ticketing/platform` (NestJS bootstrap, config, telemetry, DB, gRPC clients, error mapping, test helpers). Every service **extends** these instead of copying a template. Three NestJS services (identity, catalog, api-gateway) talk gRPC inside and REST at the edge. Next.js web renders the seat map from a cacheable layout.
 
-**Tech Stack:** Node.js LTS, pnpm workspaces, Turborepo, TypeScript strict, NestJS, gRPC (`@grpc/grpc-js` + `@grpc/proto-loader` via `@nestjs/microservices`), Buf + ts-proto (`nestJs=true`), PostgreSQL + Drizzle ORM/drizzle-kit, zod, jose, argon2, pino (nestjs-pino), OpenTelemetry Node SDK, `grafana/otel-lgtm`, Jest + Testcontainers, Next.js App Router, Playwright, GitHub Actions. Use the latest stable version of each at implementation time; check APIs with Context7 before using them.
+**Tech Stack:** Node.js LTS, pnpm workspaces, Turborepo, TypeScript strict, NestJS, gRPC (`@grpc/grpc-js` + `@grpc/proto-loader` via `@nestjs/microservices`), Buf + ts-proto (`nestJs=true`), PostgreSQL + Drizzle ORM/drizzle-kit, zod, jose, argon2, pino (nestjs-pino), OpenTelemetry Node SDK, `grafana/otel-lgtm`, Vitest (+ unplugin-swc) + Testcontainers, Next.js App Router, Playwright, GitHub Actions. Use the latest stable version of each at implementation time; check APIs with Context7 before using them.
 
 **Spec:** `docs/superpowers/specs/2026-12-06-seated-ticketing-design.md`
 
@@ -47,6 +47,7 @@ Verified with Context7 while writing this plan:
 - **Kafka and Mailpit are not in compose yet.** Their first consumers arrive in Phase 2 (`EventPublished`) and Phase 4 (email). `Event.publish()` already records `EventPublished` as a domain event.
 - Services consume `@ticketing/contracts` via `workspace:^`. The published package is for external consumers and the Go side later. Compatibility is guarded by `buf breaking`.
 - Services run their own migrations on startup (single replica for now).
+- **ESM + Vitest (ruling during Task 3).** NestJS 12 ships ESM-only (`npm view @nestjs/core` → 12.8.0, `"type":"module"`), and its docs make ESM + Vitest the new-project default. So every TS workspace is ESM and uses one shared Vitest config. Wherever a task below says Jest, `jest.preset.cjs`, `*.spec.ts`/`*.int-spec.ts` or ts-jest, read it as Vitest with the same file-name conventions.
 
 ## Review Focus
 

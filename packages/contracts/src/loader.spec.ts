@@ -1,6 +1,7 @@
+import { expect, it } from 'vitest';
 import * as grpc from '@grpc/grpc-js';
 import * as protoLoader from '@grpc/proto-loader';
-import { GRPC_LOADER_OPTIONS, protoFile } from './loader';
+import { GRPC_LOADER_OPTIONS, protoFile } from './loader.js';
 
 it('loads both services with the shared loader options', () => {
   const pkg = grpc.loadPackageDefinition(

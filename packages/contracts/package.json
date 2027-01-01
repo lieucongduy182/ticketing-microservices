@@ -3,7 +3,7 @@
   "version": "0.1.0",
   "description": "gRPC contracts (proto v1) and generated TypeScript for the ticketing platform",
   "license": "UNLICENSED",
-  "main": "dist/index.js",
+  "type": "module",
   "types": "dist/index.d.ts",
   "exports": {
     ".": {
@@ -32,7 +32,8 @@
     "build": "rm -rf dist proto && tsc -p tsconfig.build.json && cp -R ../../proto proto",
     "typecheck": "tsc --noEmit",
     "lint": "eslint .",
-    "test": "pnpm run build && jest"
+    "test": "pnpm run build && vitest run --config ../../vitest.config.ts",
+    "test:int": "INT=1 vitest run --config ../../vitest.config.ts --passWithNoTests"
   },
   "peerDependencies": {
     "@grpc/grpc-js": "^1.14.0",
@@ -45,7 +46,6 @@
     "@grpc/grpc-js": "^1.14.0",
     "@grpc/proto-loader": "^0.8.1",
     "@nestjs/common": "^11.0.0 || ^12.0.0",
-    "@nestjs/core": "^12.8.0",
     "@nestjs/microservices": "^11.0.0 || ^12.0.0",
     "reflect-metadata": "^0.2.2",
     "rxjs": "^7.8.0",

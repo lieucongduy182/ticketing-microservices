@@ -1,6 +1,6 @@
 import { join } from 'node:path';
 
-export const PROTO_ROOT = join(__dirname, '..', 'proto');
+export const PROTO_ROOT = join(import.meta.dirname, '..', 'proto');
 
 export type ProtoContext = 'identity' | 'catalog';
 

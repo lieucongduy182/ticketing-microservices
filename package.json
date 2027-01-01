@@ -16,15 +16,16 @@
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
-    "@types/jest": "^30.0.0",
+    "@swc/core": "^1.16.32",
     "@types/node": "^26.6.12",
     "dependency-cruiser": "^18.9.1",
     "eslint": "^10.17.0",
-    "jest": "^30.5.2",
     "prettier": "^3.10.3",
-    "ts-jest": "^29.4.16",
     "turbo": "^2.11.18",
     "typescript": "~6.0.3",
-    "typescript-eslint": "^8.79.0"
-  }
+    "typescript-eslint": "^8.79.0",
+    "unplugin-swc": "^2.0.0",
+    "vitest": "^5.1.2"
+  },
+  "type": "module"
 }
