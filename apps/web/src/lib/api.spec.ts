@@ -1,0 +1,62 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { ApiError, apiFetch } from './api.js';
+
+const json = (status: number, body?: unknown) =>
+  new Response(body === undefined ? null : JSON.stringify(body), { status });
+const unauthorized = () => json(401, { error: { code: 'UNAUTHENTICATED', message: 'no' } });
+
+describe('apiFetch', () => {
+  const fetchMock = vi.fn<typeof fetch>();
+  const calls = () => fetchMock.mock.calls.map(([url]) => String(url).replace(/^https?:\/\/[^/]+/, ''));
+
+  beforeEach(() => vi.stubGlobal('fetch', fetchMock));
+  afterEach(() => {
+    fetchMock.mockReset();
+    vi.unstubAllGlobals();
+  });
+
+  it('refreshes once on a 401, then retries and returns the data', async () => {
+    fetchMock
+      .mockResolvedValueOnce(unauthorized())
+      .mockResolvedValueOnce(json(200, { user: 1 }))
+      .mockResolvedValueOnce(json(200, { id: 'x' }));
+    await expect(apiFetch('/events/x')).resolves.toEqual({ id: 'x' });
+    expect(calls()).toEqual(['/events/x', '/auth/refresh', '/events/x']);
+    expect(fetchMock.mock.calls[1]![1]).toMatchObject({ method: 'POST', credentials: 'include' });
+  });
+
+  it('throws ApiError 401 when the retry is also 401, with exactly one refresh', async () => {
+    fetchMock
+      .mockResolvedValueOnce(unauthorized())
+      .mockResolvedValueOnce(json(200, {}))
+      .mockResolvedValueOnce(unauthorized());
+    await expect(apiFetch('/events/x')).rejects.toMatchObject({ status: 401, code: 'UNAUTHENTICATED' });
+    expect(calls().filter((p) => p === '/auth/refresh')).toHaveLength(1);
+  });
+
+  it('throws the original 401 without a retry when the refresh fails', async () => {
+    fetchMock.mockResolvedValueOnce(unauthorized()).mockResolvedValueOnce(unauthorized());
+    await expect(apiFetch('/events/x')).rejects.toBeInstanceOf(ApiError);
+    expect(calls()).toEqual(['/events/x', '/auth/refresh']);
+  });
+
+  it('never refreshes for /auth/* paths', async () => {
+    fetchMock.mockResolvedValueOnce(unauthorized());
+    await expect(apiFetch('/auth/login', { method: 'POST', body: '{}' })).rejects.toMatchObject({
+      status: 401,
+    });
+    expect(calls()).toEqual(['/auth/login']);
+  });
+
+  it('maps an error body to ApiError code and message', async () => {
+    fetchMock.mockResolvedValueOnce(json(400, { error: { code: 'INVALID_ARGUMENT', message: 'bad email' } }));
+    const err = await apiFetch('/auth/register', { method: 'POST', body: '{}' }).catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(ApiError);
+    expect(err).toMatchObject({ status: 400, code: 'INVALID_ARGUMENT', message: 'bad email' });
+  });
+
+  it('resolves a 204 to undefined', async () => {
+    fetchMock.mockResolvedValueOnce(json(204));
+    await expect(apiFetch('/auth/logout', { method: 'POST' })).resolves.toBeUndefined();
+  });
+});

@@ -1,0 +1,68 @@
+'use client';
+
+import Link from 'next/link';
+import { useRouter } from 'next/navigation';
+import { type FormEvent, useState } from 'react';
+import { ApiError, apiFetch } from '../lib/api';
+
+const COPY = {
+  login: { title: 'Log in', submit: 'Log in', other: '/register', otherText: 'Create an account' },
+  register: { title: 'Register', submit: 'Create account', other: '/login', otherText: 'I already have an account' },
+} as const;
+
+export function AuthForm({ mode }: { mode: 'login' | 'register' }) {
+  const router = useRouter();
+  const [error, setError] = useState<string | null>(null);
+  const [pending, setPending] = useState(false);
+  const copy = COPY[mode];
+
+  const onSubmit = async (ev: FormEvent<HTMLFormElement>) => {
+    ev.preventDefault();
+    const form = new FormData(ev.currentTarget);
+    setPending(true);
+    setError(null);
+    try {
+      await apiFetch(`/auth/${mode}`, {
+        method: 'POST',
+        body: JSON.stringify({ email: form.get('email'), password: form.get('password') }),
+      });
+      router.push('/');
+      router.refresh();
+    } catch (e) {
+      setError(e instanceof ApiError ? e.message : 'Something went wrong. Please try again.');
+      setPending(false);
+    }
+  };
+
+  return (
+    <>
+      <h1>{copy.title}</h1>
+      <form className="auth" onSubmit={onSubmit}>
+        <label>
+          Email
+          <input name="email" type="email" autoComplete="email" required />
+        </label>
+        <label>
+          Password
+          <input
+            name="password"
+            type="password"
+            autoComplete={mode === 'login' ? 'current-password' : 'new-password'}
+            required
+          />
+        </label>
+        {error && (
+          <p className="error" role="alert">
+            {error}
+          </p>
+        )}
+        <button type="submit" disabled={pending}>
+          {copy.submit}
+        </button>
+      </form>
+      <p>
+        <Link href={copy.other}>{copy.otherText}</Link>
+      </p>
+    </>
+  );
+}
