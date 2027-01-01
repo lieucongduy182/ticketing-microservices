@@ -107,6 +107,12 @@ describe('AuthService', () => {
     expect(expired).toEqual(unknown);
   });
 
+  it('getUser returns the stored user, and NOT_FOUND for an unknown id', async () => {
+    const { user } = await register();
+    expect(await svc.getUser(user.id)).toEqual({ id: user.id, email: 'a@x.com', role: 'BUYER' });
+    expect(await codeOf(svc.getUser('missing'))).toEqual({ code: 'NOT_FOUND', message: 'User not found' });
+  });
+
   it('logout revokes the token; unknown token resolves', async () => {
     const first = await register();
     await svc.logout(first.refreshToken);

@@ -15,6 +15,7 @@ import {
   type AuthTokens,
   type IdentityServiceClient,
   Role,
+  type User,
 } from '@ticketing/contracts/identity/v1';
 import { ENV, ZodValidationPipe } from '@ticketing/platform';
 import type { Request, Response } from 'express';
@@ -32,9 +33,11 @@ type Credentials = z.infer<typeof credentials>;
 
 const toAppRole = (r: Role): AppRole => (r === Role.ROLE_ADMIN ? 'ADMIN' : 'BUYER');
 
-const toUser = ({ user }: AuthTokens) => {
+const toUser = (user: User) => ({ id: user.id, email: user.email, role: toAppRole(user.role) });
+
+const toUserFromTokens = ({ user }: AuthTokens) => {
   if (!user) throw new Error('identity returned tokens without a user');
-  return { id: user.id, email: user.email, role: toAppRole(user.role) };
+  return toUser(user);
 };
 
 @Controller('auth')
@@ -88,12 +91,13 @@ export class AuthController {
   }
 
   @Get('me')
-  me(@CurrentUser() user: AuthUser): AuthUser {
-    return user;
+  async me(@CurrentUser() { id }: AuthUser) {
+    const user = await firstValueFrom(this.identity.getUser({ userId: id }));
+    return toUser(user);
   }
 
   private reply(res: Response, tokens: AuthTokens) {
     setAuthCookies(res, tokens, this.env.COOKIE_SECURE);
-    return { user: toUser(tokens) };
+    return { user: toUserFromTokens(tokens) };
   }
 }

@@ -3,11 +3,13 @@ import { type INestApplication, Logger } from '@nestjs/common';
 import type { AuthTokens, IdentityServiceClient } from '@ticketing/contracts/identity/v1';
 import { Role } from '@ticketing/contracts/identity/v1';
 import { bootstrapHttpService, loadEnv } from '@ticketing/platform';
+import { createLocalJWKSet, exportJWK, generateKeyPair, SignJWT } from 'jose';
 import { createServer } from 'node:net';
 import { of, throwError } from 'rxjs';
 import request from 'supertest';
 import { AppModule } from './app.module.js';
 import { IDENTITY_CLIENT } from './auth/auth.controller.js';
+import { JWKS } from './auth/jwt-auth.guard.js';
 import { gatewayEnvSchema } from './env.js';
 
 const env = loadEnv(gatewayEnvSchema, {
@@ -42,6 +44,19 @@ const serviceError = (code: status, details: string) =>
     details,
   }) as ServiceError;
 
+const { publicKey, privateKey } = await generateKeyPair('RS256');
+const jwks = createLocalJWKSet({
+  keys: [{ ...(await exportJWK(publicKey)), kid: 'k1', alg: 'RS256', use: 'sig' }],
+});
+const accessToken = () =>
+  new SignJWT({ role: 'BUYER' })
+    .setProtectedHeader({ alg: 'RS256', kid: 'k1' })
+    .setSubject('u1')
+    .setIssuer('ticketing-identity')
+    .setAudience('ticketing')
+    .setExpirationTime('5m')
+    .sign(privateKey);
+
 beforeAll(() => Logger.overrideLogger(false));
 
 describe('auth endpoints (stubbed identity client)', () => {
@@ -51,12 +66,14 @@ describe('auth endpoints (stubbed identity client)', () => {
     login: vi.fn(),
     refresh: vi.fn(),
     logout: vi.fn(),
+    getUser: vi.fn(),
   };
 
   beforeAll(async () => {
     app = await start(
       AppModule.forRoot(env, [
         { provide: IDENTITY_CLIENT, useValue: identity as unknown as IdentityServiceClient },
+        { provide: JWKS, useValue: jwks },
       ]),
     );
   });
@@ -162,6 +179,24 @@ describe('auth endpoints (stubbed identity client)', () => {
     const res = await request(app.getHttpServer()).get('/auth/me');
     expect(res.status).toBe(401);
     expect(res.body.error.code).toBe('UNAUTHENTICATED');
+  });
+
+  it('GET /auth/me returns id, email and role from identity', async () => {
+    identity.getUser.mockReturnValue(of(tokens.user));
+    const res = await request(app.getHttpServer())
+      .get('/auth/me')
+      .set('Authorization', `Bearer ${await accessToken()}`);
+    expect(res.status).toBe(200);
+    expect(res.body).toEqual({ id: 'u1', email: 'a@b.co', role: 'BUYER' });
+    expect(identity.getUser).toHaveBeenCalledWith({ userId: 'u1' });
+  });
+
+  it('GET /auth/me maps an unknown user (gRPC NOT_FOUND) to 404', async () => {
+    identity.getUser.mockReturnValue(throwError(() => serviceError(status.NOT_FOUND, 'User not found')));
+    const res = await request(app.getHttpServer())
+      .get('/auth/me')
+      .set('Authorization', `Bearer ${await accessToken()}`);
+    expect(res.status).toBe(404);
   });
 
   it('logout still clears both cookies when identity is unavailable', async () => {

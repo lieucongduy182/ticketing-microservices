@@ -3,12 +3,14 @@ import {
   type AuthTokens,
   type IdentityServiceController,
   IdentityServiceControllerMethods,
+  type GetUserRequest,
   type LoginRequest,
   type LogoutRequest,
   type LogoutResponse,
   type RefreshRequest,
   type RegisterRequest,
   Role as ProtoRole,
+  type User as ProtoUser,
 } from '@ticketing/contracts/identity/v1';
 import { type AuthResult, AuthService } from '../../application/auth.service.js';
 import type { Role } from '../../domain/user.js';
@@ -16,12 +18,18 @@ import type { Role } from '../../domain/user.js';
 const ROLES: Record<Role, ProtoRole> = { BUYER: ProtoRole.ROLE_BUYER, ADMIN: ProtoRole.ROLE_ADMIN };
 const toProtoRole = (r: Role): ProtoRole => ROLES[r];
 
+const toProtoUser = (u: AuthResult['user']): ProtoUser => ({
+  id: u.id,
+  email: u.email,
+  role: toProtoRole(u.role),
+});
+
 const toProto = (r: AuthResult): AuthTokens => ({
   accessToken: r.accessToken,
   accessExpiresInSeconds: r.accessExpiresInSeconds,
   refreshToken: r.refreshToken,
   refreshExpiresAt: r.refreshExpiresAt.toISOString(),
-  user: { id: r.user.id, email: r.user.email, role: toProtoRole(r.user.role) },
+  user: toProtoUser(r.user),
 });
 
 @Controller()
@@ -44,5 +52,9 @@ export class IdentityGrpcController implements IdentityServiceController {
   async logout(req: LogoutRequest): Promise<LogoutResponse> {
     await this.auth.logout(req.refreshToken);
     return {};
+  }
+
+  async getUser(req: GetUserRequest): Promise<ProtoUser> {
+    return toProtoUser(await this.auth.getUser(req.userId));
   }
 }

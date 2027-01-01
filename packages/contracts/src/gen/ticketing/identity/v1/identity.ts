@@ -46,6 +46,10 @@ export interface LogoutRequest {
 export interface LogoutResponse {
 }
 
+export interface GetUserRequest {
+  userId: string;
+}
+
 export interface AuthTokens {
   accessToken: string;
   accessExpiresInSeconds: number;
@@ -65,6 +69,8 @@ export interface IdentityServiceClient {
   refresh(request: RefreshRequest): Observable<AuthTokens>;
 
   logout(request: LogoutRequest): Observable<LogoutResponse>;
+
+  getUser(request: GetUserRequest): Observable<User>;
 }
 
 export interface IdentityServiceController {
@@ -75,11 +81,13 @@ export interface IdentityServiceController {
   refresh(request: RefreshRequest): Promise<AuthTokens> | Observable<AuthTokens> | AuthTokens;
 
   logout(request: LogoutRequest): Promise<LogoutResponse> | Observable<LogoutResponse> | LogoutResponse;
+
+  getUser(request: GetUserRequest): Promise<User> | Observable<User> | User;
 }
 
 export function IdentityServiceControllerMethods() {
   return function (constructor: Function) {
-    const grpcMethods: string[] = ["register", "login", "refresh", "logout"];
+    const grpcMethods: string[] = ["register", "login", "refresh", "logout", "getUser"];
     for (const method of grpcMethods) {
       const descriptor: any = Reflect.getOwnPropertyDescriptor(constructor.prototype, method);
       GrpcMethod("IdentityService", method)(constructor.prototype[method], method, descriptor);

@@ -27,13 +27,14 @@ interface Tokens {
   accessToken: string;
   refreshToken: string;
   refreshExpiresAt: string;
-  user: { email: string; role: string };
+  user: { id: string; email: string; role: string };
 }
 
 let pg: TestPostgres;
 let app: INestApplication;
 let httpPort: number;
-let client: grpc.Client & Record<'register' | 'login' | 'refresh', Call<Record<string, string>, Tokens>>;
+let client: grpc.Client & Record<'register' | 'login' | 'refresh', Call<Record<string, string>, Tokens>> &
+  Record<'getUser', Call<Record<string, string>, Tokens['user']>>;
 
 const call = <T>(fn: Call<Record<string, string>, T>, req: Record<string, string>) =>
   new Promise<T>((resolve, reject) => fn.call(client, req, (err, res) => (err ? reject(err) : resolve(res))));
@@ -98,6 +99,15 @@ describe('identity service over gRPC', () => {
     const first = await call(client.login, creds);
     const next = await call(client.refresh, { refreshToken: first.refreshToken });
     expect(next.refreshToken).not.toBe(first.refreshToken);
+  });
+
+  it('getUser returns the user by id; unknown id is NOT_FOUND', async () => {
+    const { user } = await call(client.login, creds);
+    const got = await call(client.getUser, { userId: user.id });
+    expect(got).toMatchObject({ id: user.id, email: 'buyer@example.com', role: 'ROLE_BUYER' });
+    await expect(
+      call(client.getUser, { userId: '0190a000-0000-7000-8000-00000000ffff' }),
+    ).rejects.toMatchObject({ code: grpc.status.NOT_FOUND });
   });
 
   it('serves the public JWKS without private material, and health', async () => {

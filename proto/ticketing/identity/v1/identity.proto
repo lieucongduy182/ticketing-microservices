@@ -7,6 +7,7 @@ service IdentityService {
   rpc Login(LoginRequest) returns (AuthTokens);
   rpc Refresh(RefreshRequest) returns (AuthTokens);
   rpc Logout(LogoutRequest) returns (LogoutResponse);
+  rpc GetUser(GetUserRequest) returns (User);
 }
 
 enum Role {
@@ -40,6 +41,10 @@ message LogoutRequest {
 }
 
 message LogoutResponse {}
+
+message GetUserRequest {
+  string user_id = 1;
+}
 
 message AuthTokens {
   string access_token = 1;

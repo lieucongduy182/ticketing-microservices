@@ -1,4 +1,4 @@
-import { unauthorized } from '@ticketing/ddd';
+import { notFound, unauthorized } from '@ticketing/ddd';
 import { Email } from '../domain/email.js';
 import { assertPasswordPolicy } from '../domain/password-policy.js';
 import { RefreshToken } from '../domain/refresh-token.js';
@@ -91,6 +91,12 @@ export class AuthService {
     const stored = await this.refreshTokens.findByHash(this.opaque.hash(rawRefreshToken));
     if (!stored) return;
     await this.refreshTokens.revokeIfActive(stored.id, this.clock.now());
+  }
+
+  async getUser(id: string): Promise<AuthResult['user']> {
+    const user = await this.users.findById(id);
+    if (!user) throw notFound('User not found');
+    return { id: user.id, email: user.email.value, role: user.role };
   }
 
   private async issue(user: User): Promise<AuthResult> {
