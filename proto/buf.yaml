@@ -1,0 +1,17 @@
+version: v2
+modules:
+  - path: .
+lint:
+  use:
+    - STANDARD
+  # Design fixes shared response types (AuthTokens, Event, EventLayout); new contexts get full STANDARD.
+  ignore_only:
+    RPC_RESPONSE_STANDARD_NAME:
+      - ticketing/identity/v1/identity.proto
+      - ticketing/catalog/v1/catalog.proto
+    RPC_REQUEST_RESPONSE_UNIQUE:
+      - ticketing/identity/v1/identity.proto
+      - ticketing/catalog/v1/catalog.proto
+breaking:
+  use:
+    - FILE

@@ -1,0 +1,26 @@
+{
+  "name": "@ticketing/ddd",
+  "version": "0.1.0",
+  "description": "Framework-free domain base types: entity, aggregate root, domain error",
+  "license": "UNLICENSED",
+  "private": true,
+  "type": "module",
+  "types": "dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "build": "rm -rf dist && tsc -p tsconfig.build.json",
+    "typecheck": "tsc --noEmit",
+    "lint": "eslint .",
+    "test": "vitest run --config ../../vitest.config.ts",
+    "test:int": "INT=1 vitest run --config ../../vitest.config.ts --passWithNoTests"
+  }
+}

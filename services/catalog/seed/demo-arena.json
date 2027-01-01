@@ -1,0 +1,215 @@
+{
+  "slug": "demo-arena",
+  "name": "Demo Arena",
+  "width": 1200,
+  "height": 900,
+  "sections": [
+    {
+      "code": "101",
+      "name": "Section 101",
+      "rows": [
+        "A",
+        "B",
+        "C",
+        "D",
+        "E",
+        "F",
+        "G",
+        "H"
+      ],
+      "seatsPerRow": 14,
+      "origin": {
+        "x": 100,
+        "y": 380
+      },
+      "spacing": {
+        "x": 18,
+        "y": 20
+      }
+    },
+    {
+      "code": "102",
+      "name": "Section 102",
+      "rows": [
+        "A",
+        "B",
+        "C",
+        "D",
+        "E",
+        "F",
+        "G",
+        "H"
+      ],
+      "seatsPerRow": 14,
+      "origin": {
+        "x": 480,
+        "y": 380
+      },
+      "spacing": {
+        "x": 18,
+        "y": 20
+      }
+    },
+    {
+      "code": "103",
+      "name": "Section 103",
+      "rows": [
+        "A",
+        "B",
+        "C",
+        "D",
+        "E",
+        "F",
+        "G",
+        "H"
+      ],
+      "seatsPerRow": 14,
+      "origin": {
+        "x": 860,
+        "y": 380
+      },
+      "spacing": {
+        "x": 18,
+        "y": 20
+      }
+    },
+    {
+      "code": "104",
+      "name": "Section 104",
+      "rows": [
+        "A",
+        "B",
+        "C",
+        "D",
+        "E",
+        "F",
+        "G",
+        "H"
+      ],
+      "seatsPerRow": 14,
+      "origin": {
+        "x": 100,
+        "y": 600
+      },
+      "spacing": {
+        "x": 18,
+        "y": 20
+      }
+    },
+    {
+      "code": "105",
+      "name": "Section 105",
+      "rows": [
+        "A",
+        "B",
+        "C",
+        "D",
+        "E",
+        "F",
+        "G",
+        "H"
+      ],
+      "seatsPerRow": 14,
+      "origin": {
+        "x": 480,
+        "y": 600
+      },
+      "spacing": {
+        "x": 18,
+        "y": 20
+      }
+    },
+    {
+      "code": "106",
+      "name": "Section 106",
+      "rows": [
+        "A",
+        "B",
+        "C",
+        "D",
+        "E",
+        "F",
+        "G",
+        "H"
+      ],
+      "seatsPerRow": 14,
+      "origin": {
+        "x": 860,
+        "y": 600
+      },
+      "spacing": {
+        "x": 18,
+        "y": 20
+      }
+    },
+    {
+      "code": "201",
+      "name": "Section 201",
+      "rows": [
+        "A",
+        "B",
+        "C",
+        "D",
+        "E",
+        "F",
+        "G",
+        "H"
+      ],
+      "seatsPerRow": 14,
+      "origin": {
+        "x": 100,
+        "y": 100
+      },
+      "spacing": {
+        "x": 18,
+        "y": 20
+      }
+    },
+    {
+      "code": "202",
+      "name": "Section 202",
+      "rows": [
+        "A",
+        "B",
+        "C",
+        "D",
+        "E",
+        "F",
+        "G",
+        "H"
+      ],
+      "seatsPerRow": 14,
+      "origin": {
+        "x": 480,
+        "y": 100
+      },
+      "spacing": {
+        "x": 18,
+        "y": 20
+      }
+    },
+    {
+      "code": "203",
+      "name": "Section 203",
+      "rows": [
+        "A",
+        "B",
+        "C",
+        "D",
+        "E",
+        "F",
+        "G",
+        "H"
+      ],
+      "seatsPerRow": 14,
+      "origin": {
+        "x": 860,
+        "y": 100
+      },
+      "spacing": {
+        "x": 18,
+        "y": 20
+      }
+    }
+  ]
+}

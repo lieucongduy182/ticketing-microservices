@@ -1,0 +1,54 @@
+{
+  "name": "@ticketing/contracts",
+  "version": "0.1.0",
+  "description": "gRPC contracts (proto v1) and generated TypeScript for the ticketing platform",
+  "license": "UNLICENSED",
+  "type": "module",
+  "types": "dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./identity/v1": {
+      "types": "./dist/gen/ticketing/identity/v1/identity.d.ts",
+      "default": "./dist/gen/ticketing/identity/v1/identity.js"
+    },
+    "./catalog/v1": {
+      "types": "./dist/gen/ticketing/catalog/v1/catalog.d.ts",
+      "default": "./dist/gen/ticketing/catalog/v1/catalog.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "dist",
+    "proto"
+  ],
+  "publishConfig": {
+    "registry": "https://npm.pkg.github.com"
+  },
+  "scripts": {
+    "gen": "cd ../../proto && buf generate",
+    "build": "rm -rf dist proto && tsc -p tsconfig.build.json && cp -R ../../proto proto",
+    "typecheck": "tsc --noEmit",
+    "lint": "eslint .",
+    "test": "vitest run --config ../../vitest.config.ts",
+    "test:int": "INT=1 vitest run --config ../../vitest.config.ts --passWithNoTests"
+  },
+  "peerDependencies": {
+    "@grpc/grpc-js": "^1.14.0",
+    "@nestjs/common": "^11.0.0 || ^12.0.0",
+    "@nestjs/microservices": "^11.0.0 || ^12.0.0",
+    "rxjs": "^7.8.0"
+  },
+  "devDependencies": {
+    "@bufbuild/buf": "^1.76.0",
+    "@grpc/grpc-js": "^1.14.0",
+    "@grpc/proto-loader": "^0.8.1",
+    "@nestjs/common": "^11.0.0 || ^12.0.0",
+    "@nestjs/microservices": "^11.0.0 || ^12.0.0",
+    "reflect-metadata": "^0.2.2",
+    "rxjs": "^7.8.0",
+    "ts-proto": "^2.25.24"
+  }
+}

@@ -1,0 +1,50 @@
+name: ci
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0 # buf breaking resolves refs/remotes/origin/main
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter @ticketing/contracts exec buf lint ../../proto
+      - name: buf breaking
+        if: github.event_name == 'pull_request'
+        run: |
+          if git ls-tree -d --name-only origin/main | grep -qx proto; then
+            pnpm --filter @ticketing/contracts exec buf breaking ../../proto --against '../../.git#ref=refs/remotes/origin/main,subdir=proto'
+          else
+            echo "origin/main has no proto/ yet; skipping buf breaking"
+          fi
+      - run: pnpm --filter @ticketing/contracts gen && git diff --exit-code
+      - run: pnpm lint && pnpm typecheck && pnpm depcruise packages services && pnpm test && pnpm test:int
+
+  docker:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        include:
+          - { name: identity, dockerfile: docker/node-service.Dockerfile, args: --build-arg SERVICE=identity }
+          - { name: catalog, dockerfile: docker/node-service.Dockerfile, args: --build-arg SERVICE=catalog }
+          - { name: api-gateway, dockerfile: docker/node-service.Dockerfile, args: --build-arg SERVICE=api-gateway }
+          - { name: web, dockerfile: docker/web.Dockerfile, args: --build-arg NEXT_PUBLIC_API_URL=http://localhost:4000 }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: docker build ${{ matrix.args }} -f ${{ matrix.dockerfile }} .

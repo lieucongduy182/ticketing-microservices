@@ -4,3 +4,11 @@ dist/
 .turbo/
 .superpowers/
 .worktrees/
+.DS_Store
+*.tsbuildinfo
+coverage/
+.next/
+packages/contracts/proto/
+services/*/.env
+test-results/
+playwright-report/

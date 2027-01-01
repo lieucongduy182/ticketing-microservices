@@ -1,0 +1,114 @@
+syntax = "proto3";
+
+package ticketing.catalog.v1;
+
+service CatalogService {
+  rpc ListVenues(ListVenuesRequest) returns (ListVenuesResponse);
+  rpc CreateEvent(CreateEventRequest) returns (Event);
+  rpc PublishEvent(PublishEventRequest) returns (Event);
+  rpc ListPublishedEvents(ListPublishedEventsRequest) returns (ListPublishedEventsResponse);
+  rpc GetEvent(GetEventRequest) returns (Event);
+  rpc GetEventLayout(GetEventLayoutRequest) returns (EventLayout);
+}
+
+enum EventStatus {
+  EVENT_STATUS_UNSPECIFIED = 0;
+  EVENT_STATUS_DRAFT = 1;
+  EVENT_STATUS_PUBLISHED = 2;
+}
+
+message SectionSummary {
+  string id = 1;
+  string code = 2;
+  string name = 3;
+}
+
+message VenueSummary {
+  string id = 1;
+  string slug = 2;
+  string name = 3;
+  repeated SectionSummary sections = 4;
+}
+
+// Money is integer VND, carried as a string over gRPC.
+message SectionPrice {
+  string section_id = 1;
+  int64 price_vnd = 2;
+}
+
+// Timestamps are ISO-8601 strings.
+message Event {
+  string id = 1;
+  string venue_id = 2;
+  string venue_name = 3;
+  string name = 4;
+  string starts_at = 5;
+  EventStatus status = 6;
+  string published_at = 7;
+  repeated SectionPrice prices = 8;
+}
+
+message ListVenuesRequest {}
+
+message ListVenuesResponse {
+  repeated VenueSummary venues = 1;
+}
+
+message CreateEventRequest {
+  string venue_id = 1;
+  string name = 2;
+  string starts_at = 3;
+  repeated SectionPrice prices = 4;
+}
+
+message PublishEventRequest {
+  string event_id = 1;
+}
+
+message ListPublishedEventsRequest {}
+
+message ListPublishedEventsResponse {
+  repeated Event events = 1;
+}
+
+message GetEventRequest {
+  string event_id = 1;
+  bool include_draft = 2;
+}
+
+message GetEventLayoutRequest {
+  string event_id = 1;
+  bool include_draft = 2;
+}
+
+message LayoutSeat {
+  string id = 1;
+  string row = 2;
+  int32 number = 3;
+  double x = 4;
+  double y = 5;
+}
+
+message LayoutSection {
+  string id = 1;
+  string code = 2;
+  string name = 3;
+  string svg_path = 4;
+  // Absent: section not priced yet (draft events only).
+  optional int64 price_vnd = 5;
+  repeated LayoutSeat seats = 6;
+}
+
+message LayoutVenue {
+  string id = 1;
+  string name = 2;
+  int32 width = 3;
+  int32 height = 4;
+}
+
+message EventLayout {
+  string event_id = 1;
+  string published_at = 2;
+  LayoutVenue venue = 3;
+  repeated LayoutSection sections = 4;
+}
