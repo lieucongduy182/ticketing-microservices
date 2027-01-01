@@ -178,7 +178,7 @@ Returned: `hold_id`, `seat_ids`, `expires_at`, and `ttl_seconds`. The client cou
   countdown after a reload.
 - **Sweeper.**
   - A goroutine on a ticker (default every 5 s). Each batch:
-    1. `UPDATE holds SET status='EXPIRED' WHERE id IN (SELECT id FROM holds WHERE status='ACTIVE' AND expires_at < now() ORDER BY expires_at LIMIT n FOR UPDATE SKIP LOCKED)`.
+    1. `UPDATE holds SET status='EXPIRED' WHERE id IN (SELECT id FROM holds WHERE status='ACTIVE' AND expires_at <= now() ORDER BY expires_at LIMIT n FOR UPDATE SKIP LOCKED)`.
     2. Free their seats with the same fencing (`hold_id = … AND status='HELD'`).
   - `SKIP LOCKED` lets several replicas sweep without blocking each other, and lets a sweep run while
     holds are being made.
