@@ -1,5 +1,5 @@
 import { DomainError } from '@ticketing/ddd';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   FakeClock,
   FakeOpaqueTokens,
@@ -61,6 +61,13 @@ describe('AuthService', () => {
     expect(wrong).toEqual(unknown);
   });
 
+  it('login still runs a hash verify for an unknown email (no timing gap)', async () => {
+    const verify = vi.spyOn(fakeHasher, 'verify');
+    await codeOf(svc.login({ email: 'nobody@x.com', password: 'password1' }));
+    expect(verify).toHaveBeenCalledTimes(1);
+    verify.mockRestore();
+  });
+
   it('login succeeds with correct credentials', async () => {
     await register();
     const r = await svc.login({ email: 'A@x.com', password: 'password1' });
@@ -81,6 +88,14 @@ describe('AuthService', () => {
     expect((await codeOf(svc.refresh(first.refreshToken))).code).toBe('UNAUTHORIZED');
     const newest = tokens.items.find((t) => t.tokenHash === `sha:${next.refreshToken}`)!;
     expect(newest.isActive(clock.now())).toBe(false);
+  });
+
+  it('concurrent refresh of the same token: exactly one wins', async () => {
+    const first = await register();
+    const results = await Promise.allSettled([svc.refresh(first.refreshToken), svc.refresh(first.refreshToken)]);
+    expect(results.filter((r) => r.status === 'fulfilled')).toHaveLength(1);
+    const rejected = results.find((r) => r.status === 'rejected') as PromiseRejectedResult;
+    expect(rejected.reason).toMatchObject({ code: 'UNAUTHORIZED', message: 'Invalid refresh token' });
   });
 
   it('refresh rejects unknown and expired tokens with one generic message', async () => {

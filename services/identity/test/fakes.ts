@@ -9,34 +9,47 @@ import type {
   UserRepository,
 } from '../src/application/ports.js';
 import type { Email } from '../src/domain/email.js';
-import type { RefreshToken } from '../src/domain/refresh-token.js';
-import type { User } from '../src/domain/user.js';
+import { RefreshToken } from '../src/domain/refresh-token.js';
+import { User } from '../src/domain/user.js';
+
+// Repos copy on read and write, like a DB would, so a forgotten write fails the tests.
+const cloneUser = (u: User) => User.restore(u);
+const cloneToken = (t: RefreshToken) => new RefreshToken(t.id, t.userId, t.tokenHash, t.expiresAt, t.revokedAt);
 
 export class InMemoryUsers implements UserRepository {
   readonly items: User[] = [];
   async findByEmail(e: Email) {
-    return this.items.find((u) => u.email.value === e.value) ?? null;
+    const u = this.items.find((x) => x.email.value === e.value);
+    return u ? cloneUser(u) : null;
   }
   async findById(id: string) {
-    return this.items.find((u) => u.id === id) ?? null;
+    const u = this.items.find((x) => x.id === id);
+    return u ? cloneUser(u) : null;
   }
   async insert(u: User) {
-    if (await this.findByEmail(u.email)) throw conflict('Email already registered');
-    this.items.push(u);
+    if (this.items.some((x) => x.email.value === u.email.value)) throw conflict('Email already registered');
+    this.items.push(cloneUser(u));
   }
 }
 
 export class InMemoryRefreshTokens implements RefreshTokenRepository {
   readonly items: RefreshToken[] = [];
   async insert(t: RefreshToken) {
-    this.items.push(t);
+    this.items.push(cloneToken(t));
   }
   async findByHash(h: string) {
-    return this.items.find((t) => t.tokenHash === h) ?? null;
+    const t = this.items.find((x) => x.tokenHash === h);
+    return t ? cloneToken(t) : null;
   }
-  async save() {}
+  // No await between check and write: this is the atomicity a DB gives via UPDATE ... WHERE revoked_at IS NULL.
+  async revokeIfActive(id: string, now: Date) {
+    const t = this.items.find((x) => x.id === id);
+    if (!t || t.revokedAt !== null) return false;
+    t.revoke(now);
+    return true;
+  }
   async revokeAllForUser(userId: string, now: Date) {
-    this.items.filter((t) => t.userId === userId && t.revokedAt === null).forEach((t) => t.revoke(now));
+    this.items.filter((t) => t.userId === userId).forEach((t) => t.revoke(now));
   }
 }
 

@@ -13,6 +13,10 @@ import type {
   UserRepository,
 } from './ports.js';
 
+// Verified against when the email is unknown, so both login failures cost one hash. Must be a valid
+// hash string for the real hasher (Task 8), or verify may throw/return early and reintroduce the timing gap.
+const DUMMY_HASH = '$argon2id$v=19$m=19456,t=2,p=1$ZHVtbXlkdW1teWR1bW15$0000000000000000000000000000000000000000000';
+
 export const REFRESH_TTL_MS = 7 * 24 * 3600 * 1000;
 
 export interface AuthResult {
@@ -56,7 +60,8 @@ export class AuthService {
       throw fail();
     }
     const user = await this.users.findByEmail(email);
-    if (!user || !(await this.hasher.verify(user.passwordHash, p.password))) throw fail();
+    const ok = await this.hasher.verify(user?.passwordHash ?? DUMMY_HASH, p.password);
+    if (!user || !ok) throw fail();
     return this.issue(user);
   }
 
@@ -73,16 +78,17 @@ export class AuthService {
     if (!stored.isActive(now)) throw fail();
     const user = await this.users.findById(stored.userId);
     if (!user) throw fail();
-    stored.revoke(now);
-    await this.refreshTokens.save(stored);
+    if (!(await this.refreshTokens.revokeIfActive(stored.id, now))) {
+      await this.refreshTokens.revokeAllForUser(stored.userId, now);
+      throw fail();
+    }
     return this.issue(user);
   }
 
   async logout(rawRefreshToken: string): Promise<void> {
     const stored = await this.refreshTokens.findByHash(this.opaque.hash(rawRefreshToken));
     if (!stored) return;
-    stored.revoke(this.clock.now());
-    await this.refreshTokens.save(stored);
+    await this.refreshTokens.revokeIfActive(stored.id, this.clock.now());
   }
 
   private async issue(user: User): Promise<AuthResult> {

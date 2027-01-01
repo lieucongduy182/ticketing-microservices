@@ -12,7 +12,8 @@ export interface UserRepository {
 export interface RefreshTokenRepository {
   insert(t: RefreshToken): Promise<void>;
   findByHash(h: string): Promise<RefreshToken | null>;
-  save(t: RefreshToken): Promise<void>;
+  /** Conditional write (UPDATE ... WHERE revoked_at IS NULL): true only if this call revoked it. */
+  revokeIfActive(id: string, now: Date): Promise<boolean>;
   revokeAllForUser(userId: string, now: Date): Promise<void>;
 }
 
