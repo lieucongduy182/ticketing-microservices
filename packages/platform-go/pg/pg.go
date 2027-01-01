@@ -10,6 +10,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	_ "github.com/jackc/pgx/v5/stdlib"
 	"github.com/pressly/goose/v3"
+	"github.com/pressly/goose/v3/lock"
 )
 
 // NewPool returns a traced pool, pinged so a bad URL fails at startup rather than on the first request.
@@ -30,13 +31,20 @@ func NewPool(ctx context.Context, url string) (*pgxpool.Pool, error) {
 	return pool, nil
 }
 
-// Migrate applies every pending goose migration found at the root of migrations.
+// Migrate applies every pending goose migration found at the root of migrations, under a Postgres
+// advisory lock.
 func Migrate(ctx context.Context, url string, migrations fs.FS) error {
 	db, err := sql.Open("pgx", url)
 	if err != nil {
 		return err
 	}
-	provider, err := goose.NewProvider(goose.DialectPostgres, db, migrations)
+	// Replicas starting together would otherwise race to apply the same migration.
+	locker, err := lock.NewPostgresSessionLocker()
+	if err != nil {
+		_ = db.Close()
+		return err
+	}
+	provider, err := goose.NewProvider(goose.DialectPostgres, db, migrations, goose.WithSessionLocker(locker))
 	if err != nil {
 		_ = db.Close()
 		return err
