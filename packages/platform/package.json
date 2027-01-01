@@ -15,6 +15,10 @@
       "types": "./dist/instrument.d.ts",
       "default": "./dist/instrument.js"
     },
+    "./testing": {
+      "types": "./dist/testing/index.d.ts",
+      "default": "./dist/testing/index.js"
+    },
     "./package.json": "./package.json"
   },
   "files": [
@@ -28,14 +32,14 @@
     "test:int": "INT=1 vitest run --config ../../vitest.config.ts --passWithNoTests"
   },
   "peerDependencies": {
+    "@grpc/grpc-js": "^1.14.7",
+    "@grpc/proto-loader": "^0.8.1",
     "@nestjs/common": "^12.8.0",
     "@nestjs/core": "^12.8.0",
     "@nestjs/microservices": "^12.8.0",
     "@nestjs/platform-express": "^12.8.0",
-    "@grpc/grpc-js": "^1.14.7",
-    "rxjs": "^7.8.2",
     "reflect-metadata": "^0.2.2",
-    "@grpc/proto-loader": "^0.8.1"
+    "rxjs": "^7.8.2"
   },
   "dependencies": {
     "@opentelemetry/api": "^1.10.0",
@@ -46,7 +50,9 @@
     "@ticketing/contracts": "workspace:^",
     "@ticketing/ddd": "workspace:^",
     "cookie-parser": "^1.4.7",
+    "drizzle-orm": "^0.45.4",
     "nestjs-pino": "^5.3.2",
+    "pg": "^8.23.1",
     "pino": "^10.4.0",
     "pino-http": "^11.0.0",
     "zod": "^4.6.7"
@@ -58,9 +64,12 @@
     "@nestjs/core": "^12.8.0",
     "@nestjs/microservices": "^12.8.0",
     "@nestjs/platform-express": "^12.8.0",
+    "@testcontainers/postgresql": "^12.2.4",
     "@types/cookie-parser": "^1.4.10",
     "@types/express": "^5.0.6",
+    "@types/pg": "^8.23.1",
     "reflect-metadata": "^0.2.2",
-    "rxjs": "^7.8.2"
+    "rxjs": "^7.8.2",
+    "testcontainers": "^12.2.4"
   }
 }

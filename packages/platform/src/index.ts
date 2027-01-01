@@ -6,3 +6,6 @@ export * from './bootstrap.js';
 export * from './errors/grpc-status.js';
 export * from './errors/domain-to-rpc.filter.js';
 export * from './errors/rpc-to-http.filter.js';
+export * from './database.module.js';
+export * from './migrate.js';
+export * from './grpc-clients.module.js';
