@@ -2,3 +2,7 @@ packages:
   - packages/*
   - services/*
   - apps/*
+allowBuilds:
+  '@bufbuild/buf': true
+  '@parcel/watcher': false
+  protobufjs: true

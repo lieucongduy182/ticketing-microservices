@@ -8,3 +8,4 @@ dist/
 *.tsbuildinfo
 coverage/
 .next/
+packages/contracts/proto/

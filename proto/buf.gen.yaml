@@ -1,0 +1,10 @@
+version: v2
+clean: true
+plugins:
+  - local: protoc-gen-ts_proto
+    out: ../packages/contracts/src/gen
+    opt:
+      - nestJs=true
+      - forceLong=string
+      - stringEnums=true
+      - useOptionals=messages

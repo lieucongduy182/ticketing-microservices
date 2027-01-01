@@ -13,7 +13,7 @@ keys: .env
 	./scripts/gen-dev-keys.sh .env
 
 gen:
-	@echo "make gen: not implemented until Task 3" >&2; exit 1
+	pnpm --filter @ticketing/contracts gen
 
 test:
 	pnpm test

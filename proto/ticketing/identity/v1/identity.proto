@@ -1,0 +1,51 @@
+syntax = "proto3";
+
+package ticketing.identity.v1;
+
+service IdentityService {
+  rpc Register(RegisterRequest) returns (AuthTokens);
+  rpc Login(LoginRequest) returns (AuthTokens);
+  rpc Refresh(RefreshRequest) returns (AuthTokens);
+  rpc Logout(LogoutRequest) returns (LogoutResponse);
+}
+
+enum Role {
+  ROLE_UNSPECIFIED = 0;
+  ROLE_BUYER = 1;
+  ROLE_ADMIN = 2;
+}
+
+message User {
+  string id = 1;
+  string email = 2;
+  Role role = 3;
+}
+
+message RegisterRequest {
+  string email = 1;
+  string password = 2;
+}
+
+message LoginRequest {
+  string email = 1;
+  string password = 2;
+}
+
+message RefreshRequest {
+  string refresh_token = 1;
+}
+
+message LogoutRequest {
+  string refresh_token = 1;
+}
+
+message LogoutResponse {}
+
+message AuthTokens {
+  string access_token = 1;
+  int32 access_expires_in_seconds = 2;
+  string refresh_token = 3;
+  // ISO-8601
+  string refresh_expires_at = 4;
+  User user = 5;
+}
