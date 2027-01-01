@@ -54,8 +54,8 @@ func (s *Service) Hold(ctx context.Context, userID, eventID string, seatIDs []st
 		if err != nil {
 			return err
 		}
-		// The key is looked up only once the seat locks are held: a concurrent retry with the same key
-		// waits here for the first request to commit, then sees its hold instead of a conflict.
+		// The key is looked up only under the locks: LockUser has already made a concurrent retry with
+		// the same key wait for the first request to commit, so it sees that hold instead of a conflict.
 		prior, err := tx.HoldByKey(userID, key)
 		if err != nil {
 			return err

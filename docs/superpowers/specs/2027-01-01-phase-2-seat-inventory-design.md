@@ -122,8 +122,8 @@ application port, `SeatHoldStore`, so Phase 8 swaps only the adapter.
 READ COMMITTED transaction. Its first statement takes a per-(event, user) transaction-scoped advisory
 lock (`pg_advisory_xact_lock`), so one user's concurrent Holds for one event run one at a time. The
 steps below are listed by meaning; in code the validation runs before the transaction, and the
-idempotency lookup (step 1) runs after the seat locks of step 4, so a concurrent retry with the same
-key waits for the first request to commit and then sees its hold.
+idempotency lookup (step 1) runs after the seat locks of step 4. A concurrent retry with the same key
+has already waited on the advisory lock for the first request to commit, so it sees that hold.
 
 1. **Idempotency.** If `(user_id, idempotency_key)` exists:
    - same event and same seat set, hold still ACTIVE → return it again, with `ttl_seconds` recomputed;

@@ -253,6 +253,7 @@
     - `Materialize(ctx, eventID string, seats []domain.Seat) error`;
     - `Unavailable(ctx, eventID) ([]domain.Seat, error)`.
   - `type Tx interface`:
+    - `LockUser(eventID, userID string) error`, a per-(event, user) transaction-scoped lock taken first in Hold only;
     - `HoldByKey(userID, key string) (*domain.Hold, error)`;
     - `LockLiveOrActiveHold(eventID, userID string) (*domain.Hold, error)`, which locks the user's ACTIVE hold row;
     - `LockHold(holdID string) (*domain.Hold, error)`;
@@ -330,7 +331,7 @@
     - `unique (user_id, idempotency_key)`;
     - `create unique index holds_one_active on holds(event_id, user_id) where status='ACTIVE'`;
     - `create index holds_active_expiry on holds(expires_at) where status='ACTIVE'`.
-- `InTx` uses READ COMMITTED and retries the whole function once on `40P01`, `40001`, or `23505` with constraint `holds_one_active` or `holds_user_idempotency_key`. `LockUser` is `SELECT pg_advisory_xact_lock(hashtextextended($1 || ':' || $2, 0))`. `LockSeats` is `SELECT … WHERE event_id=$1 AND seat_id = ANY($2) ORDER BY seat_id FOR UPDATE`.
+- `InTx` uses READ COMMITTED and retries the whole function once on `40P01`, `40001`, or `23505` with constraint `holds_one_active` or `holds_user_idempotency_key`. `LockUser` is `SELECT pg_advisory_xact_lock(hashtextextended($1::text || ':' || $2::text, 0))`. `LockSeats` is `SELECT … WHERE event_id=$1 AND seat_id = ANY($2) ORDER BY seat_id FOR UPDATE`.
 
 - [ ] **Step 1: Write the failing integration tests.**
   - `store_test.go` runs the Task 5 behaviours end to end against Postgres: materialize idempotency, hold/release, idempotent retry, replacement deadline, non-owner release, and sweeper expiry.

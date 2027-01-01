@@ -5,7 +5,9 @@ import (
 	"slices"
 	"sync"
 	"testing"
+	"time"
 
+	"github.com/lieucongduy182/ticketing-microservices/services/seat-inventory/internal/application"
 	"github.com/lieucongduy182/ticketing-microservices/services/seat-inventory/internal/domain"
 )
 
@@ -230,11 +232,26 @@ func TestRace_SameUserIdenticalSeats(t *testing.T) {
 	raceSameUser(t, func(seats []string) ([]string, []string) { return seats[:2], seats[:2] })
 }
 
+// tickClock moves forward on every reading, so two racing Holds see different times and a fresh TTL
+// could not match an inherited deadline by accident.
+type tickClock struct {
+	mu  sync.Mutex
+	now time.Time
+}
+
+func (c *tickClock) Now() time.Time {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.now = c.now.Add(time.Millisecond)
+	return c.now
+}
+
 // raceSameUser races two Holds by one user with fresh keys on a 3-seat event: both must succeed, the
 // later one replacing the earlier one and keeping its deadline.
 func raceSameUser(t *testing.T, pick func(seats []string) ([]string, []string)) {
 	t.Helper()
 	f := newFixture(t)
+	svc := application.NewService(f.store, f.layout, &tickClock{now: t0}, uuidIDs{}, domain.Policy{Cap: 6, TTL: ttl})
 	for i := range 50 {
 		eventID, seats := f.materializedEvent(t, 3)
 		user := newID()
@@ -242,8 +259,8 @@ func raceSameUser(t *testing.T, pick func(seats []string) ([]string, []string)) 
 		var hA, hB domain.Hold
 		var errA, errB error
 		race(
-			func() { hA, errA = f.svc.Hold(f.ctx, user, eventID, reqA, newID()) },
-			func() { hB, errB = f.svc.Hold(f.ctx, user, eventID, reqB, newID()) },
+			func() { hA, errA = svc.Hold(f.ctx, user, eventID, reqA, newID()) },
+			func() { hB, errB = svc.Hold(f.ctx, user, eventID, reqB, newID()) },
 		)
 		if errA != nil || errB != nil {
 			t.Fatalf("iteration %d: errA=%v errB=%v", i, errA, errB)
