@@ -44,6 +44,7 @@ export class Event extends AggregateRoot {
     if (name.length < NAME_MIN || name.length > NAME_MAX) {
       throw validation(`Event name must be ${NAME_MIN}-${NAME_MAX} characters`);
     }
+    if (Number.isNaN(p.startsAt.getTime())) throw validation('Event start time is invalid');
     if (p.startsAt.getTime() <= p.now.getTime()) throw validation('Event must start in the future');
     const sections = p.venue.sections.map((s) => ({ id: s.id, code: s.code }));
     return new Event(p.id, p.venue.id, name, new Date(p.startsAt), sections, 'DRAFT', null, new Map());

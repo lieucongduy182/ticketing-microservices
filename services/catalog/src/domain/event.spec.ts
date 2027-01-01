@@ -51,6 +51,12 @@ describe('Event.create', () => {
     expect(e.code).toBe('VALIDATION');
   });
 
+  it('rejects an Invalid Date', () => {
+    const venue = Venue.fromBlueprint(bp, ids());
+    const e = thrown(() => Event.create({ id: 'e', venue, name: 'Concert', startsAt: new Date('nope'), now }));
+    expect(e.code).toBe('VALIDATION');
+  });
+
   it.each(['ab', '  ab  ', 'x'.repeat(121)])('rejects name %j', (name) => {
     const venue = Venue.fromBlueprint(bp, ids());
     expect(thrown(() => Event.create({ id: 'e', venue, name, startsAt: later, now })).code).toBe('VALIDATION');

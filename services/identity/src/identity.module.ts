@@ -1,5 +1,5 @@
 import { type DynamicModule, Module } from '@nestjs/common';
-import { DatabaseModule, DB, PlatformModule } from '@ticketing/platform';
+import { DatabaseModule, DB, PlatformModule, SystemClock, UuidV7Generator } from '@ticketing/platform';
 import { AuthService } from './application/auth.service.js';
 import type { IdentityEnv } from './env.js';
 import { Argon2PasswordHasher } from './infrastructure/argon2-password-hasher.js';
@@ -8,7 +8,6 @@ import { schema, type IdentityDb } from './infrastructure/db/schema.js';
 import { DrizzleRefreshTokenRepository } from './infrastructure/drizzle-refresh-token.repository.js';
 import { DrizzleUserRepository } from './infrastructure/drizzle-user.repository.js';
 import { JoseAccessTokenIssuer } from './infrastructure/jose-access-token-issuer.js';
-import { SystemClock, UuidV7Generator } from './infrastructure/system-clock.js';
 import { IdentityGrpcController } from './interface/grpc/identity.grpc-controller.js';
 import { JwksController } from './interface/http/jwks.controller.js';
 

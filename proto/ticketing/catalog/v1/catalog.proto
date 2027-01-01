@@ -94,7 +94,8 @@ message LayoutSection {
   string code = 2;
   string name = 3;
   string svg_path = 4;
-  int64 price_vnd = 5;
+  // Absent: section not priced yet (draft events only).
+  optional int64 price_vnd = 5;
   repeated LayoutSeat seats = 6;
 }
 

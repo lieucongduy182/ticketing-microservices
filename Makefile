@@ -1,12 +1,12 @@
 .PHONY: envs up up-all down keys gen test lint
 
-SERVICE_ENVS := $(foreach s,identity api-gateway,services/$(s)/.env)
+SERVICE_ENVS := $(foreach s,identity catalog api-gateway,services/$(s)/.env)
 
 .env:
 	install -m 600 .env.example .env
 
 $(SERVICE_ENVS): services/%/.env: | services/%/.env.example
-	install -m 600 $< $@
+	install -m 600 services/$*/.env.example $@
 
 envs: .env $(SERVICE_ENVS)
 

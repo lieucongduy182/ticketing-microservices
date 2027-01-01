@@ -98,7 +98,8 @@ export interface LayoutSection {
   code: string;
   name: string;
   svgPath: string;
-  priceVnd: string;
+  /** Absent: section not priced yet (draft events only). */
+  priceVnd?: string | undefined;
   seats: LayoutSeat[];
 }
 

@@ -1,12 +1,11 @@
 import { fileURLToPath } from 'node:url';
 import { drizzle } from 'drizzle-orm/node-postgres';
 import pg from 'pg';
-import { loadEnv, runMigrations } from '@ticketing/platform';
+import { loadEnv, runMigrations, SystemClock, UuidV7Generator } from '@ticketing/platform';
 import { Email } from './domain/email.js';
 import { User } from './domain/user.js';
 import { Argon2PasswordHasher } from './infrastructure/argon2-password-hasher.js';
 import { DrizzleUserRepository } from './infrastructure/drizzle-user.repository.js';
-import { SystemClock, UuidV7Generator } from './infrastructure/system-clock.js';
 import { identityEnvSchema } from './env.js';
 
 const env = loadEnv(identityEnvSchema);

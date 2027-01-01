@@ -10,3 +10,4 @@ export * from './errors/rpc-to-http.filter.js';
 export * from './database.module.js';
 export * from './migrate.js';
 export * from './grpc-clients.module.js';
+export * from './system.js';
