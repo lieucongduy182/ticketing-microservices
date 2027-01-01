@@ -2,7 +2,9 @@
 set -euo pipefail
 
 ENV_FILE="${1:-.env}"
+umask 077
 touch "$ENV_FILE"
+chmod 600 "$ENV_FILE"
 
 if grep -Eq '^JWT_KID=.+' "$ENV_FILE"; then
   echo "JWT_KID already set in $ENV_FILE; nothing to do"

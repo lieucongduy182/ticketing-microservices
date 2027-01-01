@@ -1,7 +1,7 @@
 .PHONY: up down keys gen test lint
 
 .env:
-	cp .env.example .env
+	install -m 600 .env.example .env
 
 up: .env
 	docker compose up -d --wait
