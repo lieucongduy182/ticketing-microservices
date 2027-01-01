@@ -1,0 +1,36 @@
+{
+  "name": "api-gateway",
+  "version": "0.1.0",
+  "license": "UNLICENSED",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "rm -rf dist && tsc -p tsconfig.build.json",
+    "typecheck": "tsc --noEmit",
+    "lint": "eslint .",
+    "test": "vitest run --config ../../vitest.config.ts",
+    "test:int": "INT=1 vitest run --config ../../vitest.config.ts --passWithNoTests",
+    "start": "OTEL_SERVICE_NAME=${OTEL_SERVICE_NAME:-api-gateway} node --env-file-if-exists=../../.env --import @ticketing/platform/instrument dist/main.js",
+    "dev": "pnpm build && pnpm start"
+  },
+  "dependencies": {
+    "@grpc/grpc-js": "^1.14.7",
+    "@grpc/proto-loader": "^0.8.1",
+    "@nestjs/common": "^12.8.0",
+    "@nestjs/core": "^12.8.0",
+    "@nestjs/microservices": "^12.8.0",
+    "@nestjs/platform-express": "^12.8.0",
+    "@nestjs/throttler": "^6.8.0",
+    "@ticketing/contracts": "workspace:^",
+    "@ticketing/platform": "workspace:^",
+    "jose": "^6.3.1",
+    "reflect-metadata": "^0.2.2",
+    "rxjs": "^7.8.2",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@types/express": "^5.0.6",
+    "@types/supertest": "^6.0.3",
+    "supertest": "^7.1.4"
+  }
+}

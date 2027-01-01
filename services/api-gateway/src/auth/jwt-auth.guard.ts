@@ -1,0 +1,73 @@
+import {
+  type CanActivate,
+  ExecutionContext,
+  ForbiddenException,
+  Inject,
+  Injectable,
+  ServiceUnavailableException,
+  UnauthorizedException,
+} from '@nestjs/common';
+import { Reflector } from '@nestjs/core';
+import { errors, jwtVerify, type JWTVerifyGetKey } from 'jose';
+import { type AppRole, type AuthUser, IS_PUBLIC, ROLES } from './decorators.js';
+
+/** Injection token for the key resolver: remote JWKS in production, a local set in tests. */
+export const JWKS = Symbol('JWKS');
+
+export const ACCESS_COOKIE = 'access_token';
+const ISSUER = 'ticketing-identity';
+const AUDIENCE = 'ticketing';
+
+interface AuthRequest {
+  headers: { authorization?: string };
+  cookies?: Record<string, string | undefined>;
+  user?: AuthUser;
+}
+
+const tokenOf = (req: AuthRequest): string | undefined => {
+  const [scheme, bearer] = req.headers.authorization?.split(' ') ?? [];
+  return scheme === 'Bearer' && bearer ? bearer : req.cookies?.[ACCESS_COOKIE];
+};
+
+@Injectable()
+export class JwtAuthGuard implements CanActivate {
+  constructor(
+    private readonly reflector: Reflector,
+    @Inject(JWKS) private readonly keys: JWTVerifyGetKey,
+  ) {}
+
+  async canActivate(ctx: ExecutionContext): Promise<boolean> {
+    const targets = [ctx.getHandler(), ctx.getClass()];
+    if (this.reflector.getAllAndOverride<boolean>(IS_PUBLIC, targets)) return true;
+
+    const req = ctx.switchToHttp().getRequest<AuthRequest>();
+    const token = tokenOf(req);
+    if (!token) throw new UnauthorizedException();
+
+    const user = await this.verify(token);
+    const roles = this.reflector.getAllAndOverride<AppRole[] | undefined>(ROLES, targets);
+    if (roles && !roles.includes(user.role)) throw new ForbiddenException();
+
+    req.user = user;
+    return true;
+  }
+
+  private async verify(token: string): Promise<AuthUser> {
+    try {
+      const { payload } = await jwtVerify(token, this.keys, {
+        algorithms: ['RS256'],
+        issuer: ISSUER,
+        audience: AUDIENCE,
+      });
+      if (!payload.sub || (payload.role !== 'BUYER' && payload.role !== 'ADMIN'))
+        throw new UnauthorizedException();
+      return { id: payload.sub, role: payload.role };
+    } catch (e) {
+      if (e instanceof UnauthorizedException) throw e;
+      // Identity's JWKS endpoint unreachable: the token may be fine, we just can't tell.
+      if (e instanceof errors.JWKSTimeout || !(e instanceof errors.JOSEError))
+        throw new ServiceUnavailableException();
+      throw new UnauthorizedException();
+    }
+  }
+}
