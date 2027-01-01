@@ -53,7 +53,7 @@ go-lint-fixture:
 	echo "$$out"; \
 	echo "$$out" | grep -q '(depguard)' || { echo "fixture failed without a depguard finding"; exit 1; }
 
-# Phase 1 end-to-end: full stack, both seeds (idempotent), then Playwright with the seeded admin's credentials.
+# Phase 1 + 2 end-to-end (every spec in apps/web/e2e): full stack, both seeds (idempotent), then Playwright with the seeded admin's credentials.
 e2e: up-all
 	pnpm --filter identity seed
 	pnpm --filter catalog seed
