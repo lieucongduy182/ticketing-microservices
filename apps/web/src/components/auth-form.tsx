@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { type FormEvent, useEffect, useState } from 'react';
+import { type FormEvent, useState, useSyncExternalStore } from 'react';
 import { ApiError, apiFetch } from '../lib/api';
 
 const COPY = {
@@ -15,8 +15,11 @@ export function AuthForm({ mode }: { mode: 'login' | 'register' }) {
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
   // Until hydration the browser would submit natively; keep the button disabled so credentials never go through a non-JS path.
-  const [hydrated, setHydrated] = useState(false);
-  useEffect(() => setHydrated(true), []);
+  const hydrated = useSyncExternalStore(
+    () => () => {},
+    () => true,
+    () => false,
+  );
   const copy = COPY[mode];
 
   const onSubmit = async (ev: FormEvent<HTMLFormElement>) => {
