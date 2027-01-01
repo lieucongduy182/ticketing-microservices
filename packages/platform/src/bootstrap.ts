@@ -1,4 +1,4 @@
-import { type INestApplication, type Type } from '@nestjs/common';
+import { type DynamicModule, type INestApplication, type Type } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
 import { type MicroserviceOptions, Transport } from '@nestjs/microservices';
 import { GRPC_LOADER_OPTIONS } from '@ticketing/contracts';
@@ -9,7 +9,7 @@ import { DomainToRpcExceptionFilter } from './errors/domain-to-rpc.filter.js';
 import { RpcToHttpExceptionFilter } from './errors/rpc-to-http.filter.js';
 import { ENV } from './platform.module.js';
 
-async function createApp(module: Type): Promise<{ app: INestApplication; env: BaseEnv }> {
+async function createApp(module: Type | DynamicModule): Promise<{ app: INestApplication; env: BaseEnv }> {
   const app = await NestFactory.create(module, { bufferLogs: true });
   app.useLogger(app.get(Logger));
   app.enableShutdownHooks();
@@ -18,7 +18,7 @@ async function createApp(module: Type): Promise<{ app: INestApplication; env: Ba
 
 /** gRPC service: runs migrations, then serves gRPC on GRPC_PORT and HTTP (health, JWKS) on HTTP_PORT. */
 export async function bootstrapGrpcService(opts: {
-  module: Type;
+  module: Type | DynamicModule;
   protoFiles: string[];
   protoPackages: string[];
   migrate?: () => Promise<void>;
@@ -44,12 +44,13 @@ export async function bootstrapGrpcService(opts: {
 
   await app.startAllMicroservices();
   await app.listen(env.HTTP_PORT);
+  app.get(Logger).log(`gRPC listening on ${env.GRPC_PORT}, HTTP on ${env.HTTP_PORT}`, 'Bootstrap');
   return app;
 }
 
 /** HTTP edge service (gateway): cookies, credentialed CORS, gRPC errors mapped to HTTP. */
 export async function bootstrapHttpService(opts: {
-  module: Type;
+  module: Type | DynamicModule;
   corsOrigins: string[];
 }): Promise<INestApplication> {
   const { app, env } = await createApp(opts.module);
