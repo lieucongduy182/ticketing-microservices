@@ -2,7 +2,7 @@ import { join } from 'node:path';
 
 export const PROTO_ROOT = join(import.meta.dirname, '..', 'proto');
 
-export type ProtoContext = 'identity' | 'catalog';
+export type ProtoContext = 'identity' | 'catalog' | 'inventory';
 
 export const protoFile = (ctx: ProtoContext): string =>
   join(PROTO_ROOT, 'ticketing', ctx, 'v1', `${ctx}.proto`);

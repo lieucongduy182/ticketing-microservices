@@ -5,6 +5,7 @@
 // source: ticketing/identity/v1/identity.proto
 
 /* eslint-disable */
+import type { Metadata, ServerUnaryCall } from "@grpc/grpc-js";
 import { GrpcMethod, GrpcStreamMethod } from "@nestjs/microservices";
 import { Observable } from "rxjs";
 
@@ -62,27 +63,47 @@ export interface AuthTokens {
 export const TICKETING_IDENTITY_V1_PACKAGE_NAME = "ticketing.identity.v1";
 
 export interface IdentityServiceClient {
-  register(request: RegisterRequest): Observable<AuthTokens>;
+  register(request: RegisterRequest, metadata?: Metadata): Observable<AuthTokens>;
 
-  login(request: LoginRequest): Observable<AuthTokens>;
+  login(request: LoginRequest, metadata?: Metadata): Observable<AuthTokens>;
 
-  refresh(request: RefreshRequest): Observable<AuthTokens>;
+  refresh(request: RefreshRequest, metadata?: Metadata): Observable<AuthTokens>;
 
-  logout(request: LogoutRequest): Observable<LogoutResponse>;
+  logout(request: LogoutRequest, metadata?: Metadata): Observable<LogoutResponse>;
 
-  getUser(request: GetUserRequest): Observable<User>;
+  getUser(request: GetUserRequest, metadata?: Metadata): Observable<User>;
 }
 
 export interface IdentityServiceController {
-  register(request: RegisterRequest): Promise<AuthTokens> | Observable<AuthTokens> | AuthTokens;
+  register(
+    request: RegisterRequest,
+    metadata?: Metadata,
+    call?: ServerUnaryCall<RegisterRequest, AuthTokens>,
+  ): Promise<AuthTokens> | Observable<AuthTokens> | AuthTokens;
 
-  login(request: LoginRequest): Promise<AuthTokens> | Observable<AuthTokens> | AuthTokens;
+  login(
+    request: LoginRequest,
+    metadata?: Metadata,
+    call?: ServerUnaryCall<LoginRequest, AuthTokens>,
+  ): Promise<AuthTokens> | Observable<AuthTokens> | AuthTokens;
 
-  refresh(request: RefreshRequest): Promise<AuthTokens> | Observable<AuthTokens> | AuthTokens;
+  refresh(
+    request: RefreshRequest,
+    metadata?: Metadata,
+    call?: ServerUnaryCall<RefreshRequest, AuthTokens>,
+  ): Promise<AuthTokens> | Observable<AuthTokens> | AuthTokens;
 
-  logout(request: LogoutRequest): Promise<LogoutResponse> | Observable<LogoutResponse> | LogoutResponse;
+  logout(
+    request: LogoutRequest,
+    metadata?: Metadata,
+    call?: ServerUnaryCall<LogoutRequest, LogoutResponse>,
+  ): Promise<LogoutResponse> | Observable<LogoutResponse> | LogoutResponse;
 
-  getUser(request: GetUserRequest): Promise<User> | Observable<User> | User;
+  getUser(
+    request: GetUserRequest,
+    metadata?: Metadata,
+    call?: ServerUnaryCall<GetUserRequest, User>,
+  ): Promise<User> | Observable<User> | User;
 }
 
 export function IdentityServiceControllerMethods() {

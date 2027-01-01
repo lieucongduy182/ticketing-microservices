@@ -5,6 +5,7 @@
 // source: ticketing/catalog/v1/catalog.proto
 
 /* eslint-disable */
+import type { Metadata, ServerUnaryCall } from "@grpc/grpc-js";
 import { GrpcMethod, GrpcStreamMethod } from "@nestjs/microservices";
 import { Observable } from "rxjs";
 
@@ -120,35 +121,58 @@ export interface EventLayout {
 export const TICKETING_CATALOG_V1_PACKAGE_NAME = "ticketing.catalog.v1";
 
 export interface CatalogServiceClient {
-  listVenues(request: ListVenuesRequest): Observable<ListVenuesResponse>;
+  listVenues(request: ListVenuesRequest, metadata?: Metadata): Observable<ListVenuesResponse>;
 
-  createEvent(request: CreateEventRequest): Observable<Event>;
+  createEvent(request: CreateEventRequest, metadata?: Metadata): Observable<Event>;
 
-  publishEvent(request: PublishEventRequest): Observable<Event>;
+  publishEvent(request: PublishEventRequest, metadata?: Metadata): Observable<Event>;
 
-  listPublishedEvents(request: ListPublishedEventsRequest): Observable<ListPublishedEventsResponse>;
+  listPublishedEvents(
+    request: ListPublishedEventsRequest,
+    metadata?: Metadata,
+  ): Observable<ListPublishedEventsResponse>;
 
-  getEvent(request: GetEventRequest): Observable<Event>;
+  getEvent(request: GetEventRequest, metadata?: Metadata): Observable<Event>;
 
-  getEventLayout(request: GetEventLayoutRequest): Observable<EventLayout>;
+  getEventLayout(request: GetEventLayoutRequest, metadata?: Metadata): Observable<EventLayout>;
 }
 
 export interface CatalogServiceController {
   listVenues(
     request: ListVenuesRequest,
+    metadata?: Metadata,
+    call?: ServerUnaryCall<ListVenuesRequest, ListVenuesResponse>,
   ): Promise<ListVenuesResponse> | Observable<ListVenuesResponse> | ListVenuesResponse;
 
-  createEvent(request: CreateEventRequest): Promise<Event> | Observable<Event> | Event;
+  createEvent(
+    request: CreateEventRequest,
+    metadata?: Metadata,
+    call?: ServerUnaryCall<CreateEventRequest, Event>,
+  ): Promise<Event> | Observable<Event> | Event;
 
-  publishEvent(request: PublishEventRequest): Promise<Event> | Observable<Event> | Event;
+  publishEvent(
+    request: PublishEventRequest,
+    metadata?: Metadata,
+    call?: ServerUnaryCall<PublishEventRequest, Event>,
+  ): Promise<Event> | Observable<Event> | Event;
 
   listPublishedEvents(
     request: ListPublishedEventsRequest,
+    metadata?: Metadata,
+    call?: ServerUnaryCall<ListPublishedEventsRequest, ListPublishedEventsResponse>,
   ): Promise<ListPublishedEventsResponse> | Observable<ListPublishedEventsResponse> | ListPublishedEventsResponse;
 
-  getEvent(request: GetEventRequest): Promise<Event> | Observable<Event> | Event;
+  getEvent(
+    request: GetEventRequest,
+    metadata?: Metadata,
+    call?: ServerUnaryCall<GetEventRequest, Event>,
+  ): Promise<Event> | Observable<Event> | Event;
 
-  getEventLayout(request: GetEventLayoutRequest): Promise<EventLayout> | Observable<EventLayout> | EventLayout;
+  getEventLayout(
+    request: GetEventLayoutRequest,
+    metadata?: Metadata,
+    call?: ServerUnaryCall<GetEventLayoutRequest, EventLayout>,
+  ): Promise<EventLayout> | Observable<EventLayout> | EventLayout;
 }
 
 export function CatalogServiceControllerMethods() {
