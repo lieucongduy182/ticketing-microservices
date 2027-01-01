@@ -83,7 +83,7 @@ Verified with Context7 while writing this plan:
 - Modify: `Makefile`
 
 **Interfaces:**
-- Produces: PostgreSQL on `localhost:5432` with databases `identity` and `catalog`, each owned by a role of the same name (password from `.env`). Grafana on `localhost:3000`, OTLP HTTP on `localhost:4318` (image `grafana/otel-lgtm`). `make keys` appends `JWT_PRIVATE_KEY_PEM` (RSA 2048, PKCS#8, newlines escaped) and `JWT_KID` to `.env`.
+- Produces: PostgreSQL on `localhost:5433` (host port, `POSTGRES_HOST_PORT`) with databases `identity` and `catalog`, each owned by a role of the same name (password from `.env`). Grafana on `localhost:3000`, OTLP HTTP on `localhost:4318` (image `grafana/otel-lgtm`). `make keys` appends `JWT_PRIVATE_KEY_PEM` (RSA 2048, PKCS#8, newlines escaped) and `JWT_KID` to `.env`.
 
 - [ ] **Step 1:** Write compose with services `postgres` (healthcheck `pg_isready`, volume) and `lgtm`. Add `make up` (`docker compose up -d --wait`) and `make down`.
 - [ ] **Step 2:** Run `make up && docker compose exec postgres psql -U postgres -c '\l'`. Expected: `identity` and `catalog` listed.
