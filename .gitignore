@@ -4,3 +4,7 @@ dist/
 .turbo/
 .superpowers/
 .worktrees/
+.DS_Store
+*.tsbuildinfo
+coverage/
+.next/
