@@ -2,20 +2,27 @@ import { AggregateRoot, validation } from '@ticketing/ddd';
 import type { SectionBlueprint, VenueBlueprint } from './venue-blueprint.js';
 
 export interface Seat {
-  id: string;
-  row: string;
-  number: number;
-  x: number;
-  y: number;
+  readonly id: string;
+  readonly row: string;
+  readonly number: number;
+  readonly x: number;
+  readonly y: number;
 }
 
 export interface Section {
-  id: string;
-  code: string;
-  name: string;
-  svgPath: string;
-  seats: Seat[];
+  readonly id: string;
+  readonly code: string;
+  readonly name: string;
+  readonly svgPath: string;
+  readonly seats: readonly Seat[];
 }
+
+const freezeSections = (sections: readonly Section[]): readonly Section[] =>
+  Object.freeze(
+    sections.map((s) =>
+      Object.freeze({ ...s, seats: Object.freeze(s.seats.map((t) => Object.freeze({ ...t }))) }),
+    ),
+  );
 
 /** Structural so the application port can satisfy it without the domain importing it. */
 export interface IdSource {
@@ -25,6 +32,8 @@ export interface IdSource {
 const MAX_SEATS_PER_ROW = 100;
 const SVG_PADDING = 12;
 
+const isPositiveFinite = (n: number) => Number.isFinite(n) && n > 0;
+
 export class Venue extends AggregateRoot {
   private constructor(
     id: string,
@@ -32,12 +41,17 @@ export class Venue extends AggregateRoot {
     readonly name: string,
     readonly width: number,
     readonly height: number,
-    readonly sections: Section[],
+    readonly sections: readonly Section[],
   ) {
     super(id);
+    this.sections = freezeSections(sections);
   }
 
   static fromBlueprint(bp: VenueBlueprint, ids: IdSource): Venue {
+    if (!isPositiveFinite(bp.width) || !isPositiveFinite(bp.height)) {
+      throw validation('Venue width and height must be positive finite numbers');
+    }
+    if (bp.sections.length === 0) throw validation('Venue needs at least one section');
     const codes = new Set<string>();
     const sections = bp.sections.map((s) => {
       if (codes.has(s.code)) throw validation('Duplicate section code', { section: s.code });
@@ -47,14 +61,14 @@ export class Venue extends AggregateRoot {
     return new Venue(ids.next(), bp.slug, bp.name, bp.width, bp.height, sections);
   }
 
-  /** Rebuild from persistence. */
+  /** Rebuild from persistence. Skips invariant checks: rows are only written through the aggregate. */
   static restore(p: {
     id: string;
     slug: string;
     name: string;
     width: number;
     height: number;
-    sections: Section[];
+    sections: readonly Section[];
   }): Venue {
     return new Venue(p.id, p.slug, p.name, p.width, p.height, p.sections);
   }
@@ -66,6 +80,11 @@ function buildSection(s: SectionBlueprint, bp: VenueBlueprint, ids: IdSource): S
   if (new Set(s.rows).size !== s.rows.length) throw fail('Duplicate rows in section');
   if (!Number.isInteger(s.seatsPerRow) || s.seatsPerRow < 1 || s.seatsPerRow > MAX_SEATS_PER_ROW) {
     throw fail(`seatsPerRow must be 1-${MAX_SEATS_PER_ROW}`);
+  }
+
+  if (!Number.isFinite(s.origin.x) || !Number.isFinite(s.origin.y)) throw fail('Origin must be finite');
+  if (!isPositiveFinite(s.spacing.x) || !isPositiveFinite(s.spacing.y)) {
+    throw fail('Spacing must be positive finite numbers');
   }
 
   const seats: Seat[] = s.rows.flatMap((row, r) =>

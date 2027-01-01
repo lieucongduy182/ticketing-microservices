@@ -17,7 +17,7 @@ export class Event extends AggregateRoot {
     id: string,
     readonly venueId: string,
     readonly name: string,
-    readonly startsAt: Date,
+    private readonly _startsAt: Date,
     readonly sections: readonly EventSection[],
     private _status: EventStatus,
     private _publishedAt: Date | null,
@@ -26,11 +26,14 @@ export class Event extends AggregateRoot {
     super(id);
   }
 
+  get startsAt(): Date {
+    return new Date(this._startsAt);
+  }
   get status(): EventStatus {
     return this._status;
   }
   get publishedAt(): Date | null {
-    return this._publishedAt;
+    return this._publishedAt && new Date(this._publishedAt);
   }
   get prices(): ReadonlyMap<string, bigint> {
     return this._prices;
@@ -43,7 +46,7 @@ export class Event extends AggregateRoot {
     }
     if (p.startsAt.getTime() <= p.now.getTime()) throw validation('Event must start in the future');
     const sections = p.venue.sections.map((s) => ({ id: s.id, code: s.code }));
-    return new Event(p.id, p.venue.id, name, p.startsAt, sections, 'DRAFT', null, new Map());
+    return new Event(p.id, p.venue.id, name, new Date(p.startsAt), sections, 'DRAFT', null, new Map());
   }
 
   /** Rebuild from persistence. */
@@ -57,7 +60,7 @@ export class Event extends AggregateRoot {
     publishedAt: Date | null;
     prices: ReadonlyMap<string, bigint>;
   }): Event {
-    return new Event(p.id, p.venueId, p.name, p.startsAt, p.sections, p.status, p.publishedAt, new Map(p.prices));
+    return new Event(p.id, p.venueId, p.name, new Date(p.startsAt), p.sections.map((s) => ({ ...s })), p.status, p.publishedAt && new Date(p.publishedAt), new Map(p.prices));
   }
 
   setPrice(sectionId: string, priceVnd: bigint): void {
@@ -72,8 +75,8 @@ export class Event extends AggregateRoot {
     const missing = this.sections.filter((s) => !this._prices.has(s.id)).map((s) => s.code);
     if (missing.length > 0) throw validation('Sections without price', { missingSections: missing });
     this._status = 'PUBLISHED';
-    this._publishedAt = now;
-    const e: EventPublished = { type: 'catalog.EventPublished', eventId: this.id, venueId: this.venueId, occurredAt: now };
+    this._publishedAt = new Date(now);
+    const e: EventPublished = { type: 'catalog.EventPublished', eventId: this.id, venueId: this.venueId, occurredAt: new Date(now) };
     this.record(e);
   }
 

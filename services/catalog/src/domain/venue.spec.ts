@@ -69,9 +69,54 @@ describe('Venue.fromBlueprint', () => {
     ['seat beyond width', { origin: { x: 390, y: 50 } }],
     ['seat beyond height', { origin: { x: 100, y: 290 } }],
     ['negative origin', { origin: { x: -1, y: 50 } }],
+    ['NaN origin', { origin: { x: NaN, y: 50 } }],
+    ['Infinity origin', { origin: { x: 100, y: Infinity } }],
+    ['NaN spacing', { spacing: { x: NaN, y: 25 } }],
+    ['Infinity spacing', { spacing: { x: 20, y: Infinity } }],
+    ['zero spacing', { spacing: { x: 0, y: 25 } }],
+    ['negative spacing', { spacing: { x: 20, y: -5 } }],
   ])('rejects %s', (_n, over) => {
     const e = thrown(() => Venue.fromBlueprint(blueprint(over), ids()));
     expect(e.code).toBe('VALIDATION');
     expect(e.details?.section).toBe('101');
+  });
+});
+
+describe('Venue validation', () => {
+  it('rejects a venue without sections', () => {
+    const bp = { ...blueprint(), sections: [] };
+    expect(thrown(() => Venue.fromBlueprint(bp, ids())).code).toBe('VALIDATION');
+  });
+
+  it.each([NaN, Infinity, 0, -1])('rejects width/height %s', (n) => {
+    expect(thrown(() => Venue.fromBlueprint({ ...blueprint(), width: n }, ids())).code).toBe('VALIDATION');
+    expect(thrown(() => Venue.fromBlueprint({ ...blueprint(), height: n }, ids())).code).toBe('VALIDATION');
+  });
+});
+
+describe('Venue.restore', () => {
+  it('is isolated from the input it was built from', () => {
+    const src = Venue.fromBlueprint(blueprint(), ids());
+    const input = {
+      id: src.id,
+      slug: src.slug,
+      name: src.name,
+      width: src.width,
+      height: src.height,
+      sections: src.sections.map((s) => ({ ...s, seats: s.seats.map((t) => ({ ...t })) })),
+    };
+    const v = Venue.restore(input);
+    input.sections[0]!.seats.push({ id: 'x', row: 'Z', number: 1, x: 0, y: 0 });
+    input.sections[0]!.seats[0]!.x = 999;
+    input.sections.pop();
+    expect(v.sections).toHaveLength(1);
+    expect(v.sections[0]!.seats).toHaveLength(6);
+    expect(v.sections[0]!.seats[0]!.x).not.toBe(999);
+  });
+
+  it('cannot be mutated through its getters', () => {
+    const v = Venue.fromBlueprint(blueprint(), ids());
+    expect(() => (v.sections as unknown as unknown[]).push({})).toThrow();
+    expect(() => ((v.sections[0]!.seats as unknown as { x: number }[])[0]!.x = 1)).toThrow();
   });
 });

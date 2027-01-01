@@ -99,6 +99,32 @@ describe('Event.publish', () => {
   });
 });
 
+describe('Event immutability', () => {
+  it('returns copies of dates', () => {
+    const { event } = draft();
+    event.startsAt.setFullYear(1999);
+    expect(event.startsAt).toEqual(later);
+    const input = new Date(later);
+    const venue = Venue.fromBlueprint(bp, ids());
+    const e2 = Event.create({ id: 'e2', venue, name: 'Concert', startsAt: input, now });
+    input.setFullYear(1999);
+    expect(e2.startsAt).toEqual(later);
+    e2.setPrice(venue.sections[0]!.id, 1n);
+    e2.setPrice(venue.sections[1]!.id, 1n);
+    e2.publish(now);
+    e2.publishedAt!.setFullYear(1999);
+    expect(e2.publishedAt).toEqual(now);
+  });
+
+  it('reports CONFLICT before validating the section once published', () => {
+    const { event, s101, s102 } = draft();
+    event.setPrice(s101.id, 1n);
+    event.setPrice(s102.id, 1n);
+    event.publish(now);
+    expect(thrown(() => event.setPrice('unknown', 1n)).code).toBe('CONFLICT');
+  });
+});
+
 describe('Event.restore', () => {
   it('rebuilds state without recording events', () => {
     const { event, s101 } = draft();
