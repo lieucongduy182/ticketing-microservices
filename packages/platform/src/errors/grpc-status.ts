@@ -39,3 +39,6 @@ export const httpStatusToRpcName = (httpStatus: number): string => {
   if (code !== undefined) return status[code];
   return httpStatus >= 500 ? 'INTERNAL' : 'UNKNOWN';
 };
+
+/** gRPC metadata key carrying a DomainError's `details` as JSON, read back by the gateway. */
+export const ERROR_DETAILS_KEY = 'x-error-details';

@@ -79,7 +79,8 @@ describe('catalog service over gRPC, after the seed', () => {
 
   it('serves the demo layout with string prices', async () => {
     const { events } = await call<ListPublishedEventsResponse>('listPublishedEvents');
-    const layout = await call<EventLayout>('getEventLayout', { eventId: events[0]!.id });
+    const demo = events.find((e) => e.name === 'Demo Night')!;
+    const layout = await call<EventLayout>('getEventLayout', { eventId: demo.id });
     expect(layout.sections).toHaveLength(9);
     const s101 = layout.sections.find((s) => s.code === '101')!;
     expect(s101.seats).toHaveLength(112);
@@ -98,9 +99,14 @@ describe('catalog service over gRPC, after the seed', () => {
     const layout = await call<EventLayout>('getEventLayout', { eventId: draft.id, includeDraft: true });
     expect(layout.sections.every((s) => s.priceVnd == null)).toBe(true);
 
-    await expect(call('publishEvent', { eventId: draft.id })).rejects.toMatchObject({
-      code: grpc.status.INVALID_ARGUMENT,
-    });
+    const err = await call('publishEvent', { eventId: draft.id }).catch((e: grpc.ServiceError) => e);
+    expect(err).toMatchObject({ code: grpc.status.INVALID_ARGUMENT });
+    const details = JSON.parse(String((err as grpc.ServiceError).metadata.get('x-error-details')[0])) as {
+      missingSections: string[];
+    };
+    expect([...details.missingSections].sort()).toEqual(
+      ['101', '102', '103', '104', '105', '106', '201', '202', '203'],
+    );
   });
 
   it('rejects bad input with INVALID_ARGUMENT and an unknown venue with NOT_FOUND', async () => {
@@ -110,6 +116,9 @@ describe('catalog service over gRPC, after the seed', () => {
     ).rejects.toMatchObject({ code: grpc.status.INVALID_ARGUMENT });
     await expect(
       call('createEvent', { venueId: 'nope', name: 'Ghost', startsAt: startsAt(), prices: [] }),
+    ).rejects.toMatchObject({ code: grpc.status.INVALID_ARGUMENT });
+    await expect(
+      call('createEvent', { venueId: venues[0]!.id, name: 'No Offset', startsAt: '2027-03-01T10:00:00', prices: [] }),
     ).rejects.toMatchObject({ code: grpc.status.INVALID_ARGUMENT });
     await expect(
       call('createEvent', { venueId: randomUUID(), name: 'Ghost', startsAt: startsAt(), prices: [] }),

@@ -17,6 +17,9 @@ const STATUSES: Record<EventStatus, ProtoEventStatus> = {
   PUBLISHED: ProtoEventStatus.EVENT_STATUS_PUBLISHED,
 };
 
+// An offset is required so the instant never depends on the host timezone.
+const ISO_WITH_OFFSET = z.iso.datetime({ offset: true });
+
 // Postgres uuid columns reject anything else with an error that would surface as INTERNAL.
 export const parseId = (id: string): string => {
   if (!z.uuid().safeParse(id).success) throw validation('id must be a UUID');
@@ -24,9 +27,10 @@ export const parseId = (id: string): string => {
 };
 
 export const parseStartsAt = (iso: string): Date => {
-  const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) throw validation('starts_at must be an ISO-8601 timestamp');
-  return d;
+  if (!ISO_WITH_OFFSET.safeParse(iso).success) {
+    throw validation('starts_at must be an ISO-8601 timestamp with a UTC offset');
+  }
+  return new Date(iso);
 };
 
 export const fromProtoPrices = (prices: SectionPrice[]) =>

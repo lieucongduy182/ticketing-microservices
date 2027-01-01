@@ -1,4 +1,4 @@
-import { status } from '@grpc/grpc-js';
+import { type Metadata, status } from '@grpc/grpc-js';
 import {
   Catch,
   HttpException,
@@ -7,15 +7,16 @@ import {
   type ExceptionFilter,
 } from '@nestjs/common';
 import type { Response } from 'express';
-import { httpStatusToRpcName, rpcStatusToHttp } from './grpc-status.js';
+import { ERROR_DETAILS_KEY, httpStatusToRpcName, rpcStatusToHttp } from './grpc-status.js';
 
 interface GrpcError {
   code: status;
   details: string;
+  metadata?: Metadata;
 }
 
 interface ErrorEnvelope {
-  error: { code: string; message: string };
+  error: { code: string; message: string; details?: unknown };
 }
 
 // A gRPC client rejects with a plain ServiceError (not an RpcException); its `message` is prefixed with "<code> <NAME>: ".
@@ -35,7 +36,17 @@ const GENERIC_MESSAGE: Partial<Record<number, string>> = {
   504: 'Upstream timeout',
 };
 
-/** Gateway: every error becomes HTTP `{ error: { code, message } }`, gRPC errors with their mapped status. */
+const detailsOf = (e: unknown): unknown => {
+  const raw = (e as GrpcError).metadata?.get(ERROR_DETAILS_KEY)[0];
+  if (raw === undefined) return undefined;
+  try {
+    return JSON.parse(String(raw));
+  } catch {
+    return undefined;
+  }
+};
+
+/** Gateway: every error becomes HTTP `{ error: { code, message, details? } }`, gRPC errors with their mapped status. */
 @Catch()
 export class RpcToHttpExceptionFilter implements ExceptionFilter {
   private readonly logger = new Logger(RpcToHttpExceptionFilter.name);
@@ -61,6 +72,7 @@ export class RpcToHttpExceptionFilter implements ExceptionFilter {
       this.logger.error(exception instanceof Error ? exception.stack : String(exception));
     // Without a generic message the status came from a real gRPC error, so `details` exists.
     const message = generic ?? (exception as GrpcError).details;
-    res.status(httpStatus).json({ error: { code: status[code], message } });
+    const details = generic ? undefined : detailsOf(exception);
+    res.status(httpStatus).json({ error: { code: status[code], message, ...(details !== undefined && { details }) } });
   }
 }

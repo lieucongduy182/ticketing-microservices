@@ -1,4 +1,4 @@
-import { status, type ServiceError } from '@grpc/grpc-js';
+import { Metadata, status, type ServiceError } from '@grpc/grpc-js';
 import {
   ArgumentsHost,
   BadRequestException,
@@ -29,6 +29,14 @@ describe('DomainToRpcExceptionFilter', () => {
       code: status.NOT_FOUND,
       message: 'event missing',
     });
+  });
+
+  it('carries DomainError details as x-error-details metadata, and none without details', async () => {
+    const withDetails = (await rpcErrorOf(
+      new DomainError('VALIDATION', 'Sections without price', { missingSections: ['101'] }),
+    )) as { metadata: Metadata };
+    expect(withDetails.metadata.get('x-error-details')).toEqual([JSON.stringify({ missingSections: ['101'] })]);
+    await expect(rpcErrorOf(new DomainError('NOT_FOUND', 'x'))).resolves.not.toHaveProperty('metadata');
   });
 
   it('passes an RpcException through', async () => {
@@ -79,6 +87,18 @@ describe('RpcToHttpExceptionFilter', () => {
       status: http,
       body: { error: { code: status[code], message } },
     });
+  });
+
+  it('adds x-error-details metadata to the envelope, ignoring malformed JSON', () => {
+    const withMeta = (raw: string) => {
+      const metadata = new Metadata();
+      metadata.set('x-error-details', raw);
+      return Object.assign(grpcError(status.INVALID_ARGUMENT, 'bad'), { metadata });
+    };
+    expect(httpReply(withMeta('{"missingSections":["101"]}')).body).toEqual({
+      error: { code: 'INVALID_ARGUMENT', message: 'bad', details: { missingSections: ['101'] } },
+    });
+    expect(httpReply(withMeta('{nope')).body).toEqual({ error: { code: 'INVALID_ARGUMENT', message: 'bad' } });
   });
 
   it('passes an error envelope through unchanged', () => {
