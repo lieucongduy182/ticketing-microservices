@@ -8,6 +8,7 @@ export const gatewayEnvSchema = baseEnvSchema.extend({
   HTTP_PORT: z.coerce.number().default(4000),
   IDENTITY_GRPC_URL: z.string().min(1).default('localhost:50051'),
   CATALOG_GRPC_URL: z.string().min(1).default('localhost:50052'),
+  INVENTORY_GRPC_URL: z.string().min(1).default('localhost:50053'),
   IDENTITY_JWKS_URL: z.url().default('http://localhost:4001/.well-known/jwks.json'),
   CORS_ORIGINS: z
     .string()
