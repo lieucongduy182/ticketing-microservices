@@ -35,4 +35,6 @@ lint:
 e2e: up-all
 	pnpm --filter identity seed
 	pnpm --filter catalog seed
-	set -a; . services/identity/.env; set +a; pnpm --filter web exec playwright test
+	@SEED_ADMIN_EMAIL="$$(sed -n 's/^SEED_ADMIN_EMAIL=//p' services/identity/.env)" \
+	 SEED_ADMIN_PASSWORD="$$(sed -n 's/^SEED_ADMIN_PASSWORD=//p' services/identity/.env)" \
+	 pnpm --filter web exec playwright test

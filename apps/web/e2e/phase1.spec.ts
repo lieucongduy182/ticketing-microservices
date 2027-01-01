@@ -19,10 +19,14 @@ test('admin creates and publishes an event; buyers see its seat map; anonymous u
   const name = `E2E Night ${Date.now()}`;
   await page.getByLabel('Name').fill(name);
   await page.getByLabel('Starts at').fill('2030-01-01T19:00');
-  const bulk = page.getByTestId('bulk-price');
-  await expect(bulk.first()).toBeVisible();
-  for (const input of await bulk.all()) await input.fill('1000000');
-  await page.getByRole('button', { name: 'Create draft' }).click();
+  await expect(page.getByTestId('bulk-price').first()).toBeVisible();
+  await page.getByLabel('All 1xx sections').fill('1000000');
+  const create = page.getByRole('button', { name: 'Create draft' });
+  await expect(create).toBeDisabled();
+  await expect(page.getByTestId('unpriced')).toContainText('Set a price for: 201, 202, 203');
+  await page.getByLabel('All 2xx sections').fill('1000000');
+  await expect(page.getByTestId('unpriced')).toHaveCount(0);
+  await create.click();
   await page.getByRole('button', { name: 'Publish' }).click();
   await expect(page).toHaveURL(/\/events\/[0-9a-f-]{36}$/);
   await expect(page.getByRole('heading', { name })).toBeVisible();
@@ -33,9 +37,9 @@ test('admin creates and publishes an event; buyers see its seat map; anonymous u
   await page.getByLabel('Row A seat 1', { exact: true }).click();
   await expect(page.getByRole('region', { name: 'Your selection' })).toContainText('105 · A1');
 
-  const anonymous = await browser.newContext();
+  const anonymous = await browser.newContext({ baseURL: test.info().project.use.baseURL });
   const other = await anonymous.newPage();
-  await other.goto('http://localhost:3001/admin/events/new');
+  await other.goto('/admin/events/new');
   await expect(other).toHaveURL(/\/login$/);
   await anonymous.close();
 });

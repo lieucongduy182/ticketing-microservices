@@ -4,6 +4,7 @@ import { useRouter } from 'next/navigation';
 import { type FormEvent, useEffect, useState, useSyncExternalStore } from 'react';
 import { ApiError, apiFetch } from '../../lib/api';
 import { loadMe } from '../../lib/auth';
+import { unpricedCodes } from '../../lib/event-prices';
 import type { EventSummary } from '../../lib/events';
 
 interface Venue {
@@ -19,7 +20,7 @@ const prefixOf = (code: string) => `${code[0]}xx`;
 const describe = (e: unknown) => {
   if (!(e instanceof ApiError)) return 'Something went wrong. Please try again.';
   const missing = (e.details as { missingSections?: string[] } | undefined)?.missingSections;
-  return missing?.length ? `${e.message} Missing prices: ${missing.join(', ')}` : e.message;
+  return missing?.length ? `${e.message}: ${missing.join(', ')}` : e.message;
 };
 
 export function EventForm() {
@@ -66,6 +67,7 @@ export function EventForm() {
   }
 
   const sections = venues.find((v) => v.id === venueId)?.sections ?? [];
+  const unpriced = unpricedCodes(sections, prices);
   const prefixes = [...new Set(sections.map((s) => prefixOf(s.code)))];
 
   const selectVenue = (id: string) => {
@@ -99,6 +101,7 @@ export function EventForm() {
     ev.preventDefault();
     const form = new FormData(ev.currentTarget);
     const startsAt = new Date(String(form.get('startsAt')));
+    if (unpriced.length > 0) return;
     if (Number.isNaN(startsAt.getTime())) return setError('Choose a valid start date and time.');
     void run(async () => {
       const created = await apiFetch<EventSummary>('/admin/events', {
@@ -107,7 +110,7 @@ export function EventForm() {
           venueId,
           name: form.get('name'),
           startsAt: startsAt.toISOString(),
-          prices: sections.filter((s) => prices[s.id]).map((s) => ({ sectionId: s.id, priceVnd: prices[s.id] })),
+          prices: sections.map((s) => ({ sectionId: s.id, priceVnd: prices[s.id] })),
         }),
       });
       setDraft(created);
@@ -167,6 +170,11 @@ export function EventForm() {
             </label>
           ))}
         </fieldset>
+        {!draft && unpriced.length > 0 && (
+          <p className="muted" data-testid="unpriced">
+            Set a price for: {unpriced.join(', ')}
+          </p>
+        )}
         {error && (
           <p className="error" role="alert">
             {error}
@@ -177,7 +185,7 @@ export function EventForm() {
             Publish
           </button>
         ) : (
-          <button type="submit" disabled={!hydrated || pending}>
+          <button type="submit" disabled={!hydrated || pending || unpriced.length > 0}>
             Create draft
           </button>
         )}
