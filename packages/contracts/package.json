@@ -18,6 +18,10 @@
       "types": "./dist/gen/ticketing/catalog/v1/catalog.d.ts",
       "default": "./dist/gen/ticketing/catalog/v1/catalog.js"
     },
+    "./inventory/v1": {
+      "types": "./dist/gen/ticketing/inventory/v1/inventory.d.ts",
+      "default": "./dist/gen/ticketing/inventory/v1/inventory.js"
+    },
     "./package.json": "./package.json"
   },
   "files": [
@@ -28,7 +32,7 @@
     "registry": "https://npm.pkg.github.com"
   },
   "scripts": {
-    "gen": "cd ../../proto && buf generate",
+    "gen": "cd ../../proto && buf generate && buf generate --template buf.gen.go.yaml",
     "build": "rm -rf dist proto && tsc -p tsconfig.build.json && cp -R ../../proto proto",
     "typecheck": "tsc --noEmit",
     "lint": "eslint .",

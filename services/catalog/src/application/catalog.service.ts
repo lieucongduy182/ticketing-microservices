@@ -1,4 +1,4 @@
-import { notFound } from '@ticketing/ddd';
+import { conflict, notFound } from '@ticketing/ddd';
 import { Event } from '../domain/event.js';
 import type { Venue } from '../domain/venue.js';
 import type { Clock, EventLayoutView, EventRepository, IdGenerator, LayoutQuery, VenueRepository } from './ports.js';
@@ -14,6 +14,7 @@ interface Visibility {
 }
 
 const EVENT_NOT_FOUND = 'Event not found';
+const ALREADY_PUBLISHED = 'Event already published';
 
 export class CatalogService {
   constructor(
@@ -45,8 +46,9 @@ export class CatalogService {
   async publishEvent(id: string): Promise<EventView> {
     const event = await this.events.findById(id);
     if (!event) throw notFound(EVENT_NOT_FOUND);
+    if (event.status !== 'DRAFT') throw conflict(ALREADY_PUBLISHED);
     event.publish(this.clock.now());
-    await this.events.save(event);
+    if (!(await this.events.publish(event))) throw conflict(ALREADY_PUBLISHED);
     return this.viewOf(event);
   }
 

@@ -30,7 +30,7 @@ export default async function EventPage(props: PageProps<'/events/[id]'>) {
       <p className="muted">
         {event.venueName} · {formatStart(event.startsAt)}
       </p>
-      <SeatMap layout={layout} />
+      <SeatMap key={id} eventId={id} layout={layout} />
     </>
   );
 }

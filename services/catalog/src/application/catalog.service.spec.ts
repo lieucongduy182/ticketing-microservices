@@ -70,6 +70,35 @@ describe('CatalogService', () => {
     expect((await svc.getEventLayout(event.id, { includeDraft: false })).sections[0]?.priceVnd).toBe(100n);
   });
 
+  it('publishing an already published event is CONFLICT', async () => {
+    const { event } = await svc.createEvent({
+      venueId: venue.id,
+      name: 'Concert',
+      startsAt,
+      prices: [{ sectionId: venue.sections[0]!.id, priceVnd: 100n }],
+    });
+    await svc.publishEvent(event.id);
+    expect(await codeOf(svc.publishEvent(event.id))).toEqual({ code: 'CONFLICT', message: 'Event already published' });
+  });
+
+  it('a publish that loses the conditional write is CONFLICT', async () => {
+    const { event } = await svc.createEvent({
+      venueId: venue.id,
+      name: 'Concert',
+      startsAt,
+      prices: [{ sectionId: venue.sections[0]!.id, priceVnd: 100n }],
+    });
+    const realFind = events.findById.bind(events);
+    events.findById = async (id) => {
+      const stale = await realFind(id);
+      const rival = (await realFind(id))!;
+      rival.publish(new Date());
+      await events.publish(rival);
+      return stale;
+    };
+    expect(await codeOf(svc.publishEvent(event.id))).toEqual({ code: 'CONFLICT', message: 'Event already published' });
+  });
+
   it('publishing an event with unpriced sections is VALIDATION', async () => {
     const { event } = await svc.createEvent({ venueId: venue.id, name: 'Concert', startsAt, prices: [] });
     expect(await codeOf(svc.publishEvent(event.id))).toMatchObject({ code: 'VALIDATION' });

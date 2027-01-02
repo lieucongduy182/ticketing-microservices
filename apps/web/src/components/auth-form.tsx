@@ -1,10 +1,11 @@
 'use client';
 
 import Link from 'next/link';
-import { useRouter } from 'next/navigation';
+import { useRouter, useSearchParams } from 'next/navigation';
 import { type FormEvent, useState, useSyncExternalStore } from 'react';
 import { ApiError, apiFetch } from '../lib/api';
 import { notifyAuthChanged } from '../lib/auth-events';
+import { safeNext } from '../lib/safe-next';
 
 const COPY = {
   login: { title: 'Log in', submit: 'Log in', other: '/register', otherText: 'Create an account' },
@@ -13,6 +14,7 @@ const COPY = {
 
 export function AuthForm({ mode }: { mode: 'login' | 'register' }) {
   const router = useRouter();
+  const next = safeNext(useSearchParams().get('next'));
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
   // Until hydration the browser would submit natively; keep the button disabled so credentials never go through a non-JS path.
@@ -34,7 +36,7 @@ export function AuthForm({ mode }: { mode: 'login' | 'register' }) {
         body: JSON.stringify({ email: form.get('email'), password: form.get('password') }),
       });
       notifyAuthChanged();
-      router.push('/');
+      router.push(next);
       router.refresh();
     } catch (e) {
       setError(e instanceof ApiError ? e.message : 'Something went wrong. Please try again.');
@@ -69,7 +71,7 @@ export function AuthForm({ mode }: { mode: 'login' | 'register' }) {
         </button>
       </form>
       <p>
-        <Link href={copy.other}>{copy.otherText}</Link>
+        <Link href={next === '/' ? copy.other : `${copy.other}?next=${encodeURIComponent(next)}`}>{copy.otherText}</Link>
       </p>
     </>
   );

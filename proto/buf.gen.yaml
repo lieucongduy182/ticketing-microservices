@@ -8,3 +8,4 @@ plugins:
       - forceLong=string
       - stringEnums=true
       - useOptionals=messages
+      - addGrpcMetadata=true

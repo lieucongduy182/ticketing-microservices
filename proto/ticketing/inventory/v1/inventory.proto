@@ -1,0 +1,63 @@
+syntax = "proto3";
+
+package ticketing.inventory.v1;
+
+service InventoryService {
+  rpc GetAvailability(GetAvailabilityRequest) returns (GetAvailabilityResponse);
+  rpc HoldSeats(HoldSeatsRequest) returns (HoldSeatsResponse);
+  rpc ReleaseHold(ReleaseHoldRequest) returns (ReleaseHoldResponse);
+  rpc GetMyHold(GetMyHoldRequest) returns (GetMyHoldResponse);
+}
+
+enum SeatStatus {
+  SEAT_STATUS_UNSPECIFIED = 0;
+  SEAT_STATUS_HELD = 1;
+  SEAT_STATUS_SOLD = 2;
+}
+
+// Only held or sold seats are listed; every other seat of the event is available.
+message SeatState {
+  string seat_id = 1;
+  SeatStatus status = 2;
+}
+
+// Timestamps are ISO-8601 strings.
+message Hold {
+  string id = 1;
+  string event_id = 2;
+  repeated string seat_ids = 3;
+  string expires_at = 4;
+  int32 ttl_seconds = 5;
+}
+
+message GetAvailabilityRequest {
+  string event_id = 1;
+}
+
+message GetAvailabilityResponse {
+  repeated SeatState seats = 1;
+}
+
+message HoldSeatsRequest {
+  string event_id = 1;
+  repeated string seat_ids = 2;
+  string idempotency_key = 3;
+}
+
+message HoldSeatsResponse {
+  Hold hold = 1;
+}
+
+message ReleaseHoldRequest {
+  string hold_id = 1;
+}
+
+message ReleaseHoldResponse {}
+
+message GetMyHoldRequest {
+  string event_id = 1;
+}
+
+message GetMyHoldResponse {
+  Hold hold = 1;
+}

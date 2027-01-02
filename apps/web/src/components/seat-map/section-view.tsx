@@ -1,16 +1,19 @@
 import { formatVnd } from '../../lib/format';
+import type { SeatState } from '../../lib/holds';
 import { type LayoutSection, pressable, sectionBounds } from '../../lib/seat-map';
 
 export function SectionView({
   section,
   color,
   selected,
+  stateOf,
   onToggle,
   onBack,
 }: {
   section: LayoutSection;
   color: string;
   selected: string[];
+  stateOf: (seatId: string) => SeatState;
   onToggle: (seatId: string) => void;
   onBack: () => void;
 }) {
@@ -55,18 +58,28 @@ export function SectionView({
             </text>
           ))}
           {section.seats.map((seat) => {
+            const state = stateOf(seat.id);
+            const blocked = state === 'held' || state === 'sold';
             const isSelected = selected.includes(seat.id);
+            const label = `Row ${seat.row} seat ${seat.number}`;
+            const className = blocked
+              ? `seat seat-${state}`
+              : `seat ${isSelected ? 'seat-selected' : state === 'mine' ? 'seat-mine' : 'seat-available'}`;
             return (
               <circle
                 key={seat.id}
-                className={`seat ${isSelected ? 'seat-selected' : 'seat-available'}`}
+                className={className}
                 data-testid="seat"
                 cx={seat.x}
                 cy={seat.y}
                 r={7}
-                aria-label={`Row ${seat.row} seat ${seat.number}`}
-                aria-pressed={isSelected}
-                {...pressable(() => onToggle(seat.id))}
+                {...(blocked
+                  ? { role: 'button', 'aria-label': `${label}, ${state}`, 'aria-disabled': true }
+                  : {
+                      'aria-label': label,
+                      'aria-pressed': isSelected,
+                      ...pressable(() => onToggle(seat.id)),
+                    })}
               />
             );
           })}

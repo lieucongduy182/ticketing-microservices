@@ -9,9 +9,11 @@ import { JWKS, JwtAuthGuard } from './auth/jwt-auth.guard.js';
 import { AdminCatalogController } from './catalog/admin-catalog.controller.js';
 import { CATALOG_CLIENT, CatalogController } from './catalog/catalog.controller.js';
 import type { GatewayEnv } from './env.js';
+import { INVENTORY_CLIENT, InventoryController } from './inventory/inventory.controller.js';
 
 const IDENTITY_GRPC = 'IDENTITY_GRPC';
 const CATALOG_GRPC = 'CATALOG_GRPC';
+const INVENTORY_GRPC = 'INVENTORY_GRPC';
 
 @Module({})
 export class AppModule {
@@ -35,12 +37,19 @@ export class AppModule {
             protoFile: protoFile('catalog'),
             url: env.CATALOG_GRPC_URL,
           },
+          {
+            name: INVENTORY_GRPC,
+            protoPackage: 'ticketing.inventory.v1',
+            protoFile: protoFile('inventory'),
+            url: env.INVENTORY_GRPC_URL,
+          },
         ]),
       ],
-      controllers: [AuthController, CatalogController, AdminCatalogController],
+      controllers: [AuthController, CatalogController, AdminCatalogController, InventoryController],
       providers: [
         grpcServiceProvider(IDENTITY_CLIENT, IDENTITY_GRPC, 'IdentityService'),
         grpcServiceProvider(CATALOG_CLIENT, CATALOG_GRPC, 'CatalogService'),
+        grpcServiceProvider(INVENTORY_CLIENT, INVENTORY_GRPC, 'InventoryService'),
         { provide: JWKS, useFactory: () => createRemoteJWKSet(new URL(env.IDENTITY_JWKS_URL)) },
         { provide: APP_GUARD, useClass: JwtAuthGuard },
         ...overrides,

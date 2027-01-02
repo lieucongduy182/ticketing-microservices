@@ -119,7 +119,11 @@ application port, `SeatHoldStore`, so Phase 8 swaps only the adapter.
 ### 5.3 Hold (the arbiter)
 
 `HoldSeats(event_id, seat_ids, idempotency_key)`, with the user from metadata, runs in one
-READ COMMITTED transaction:
+READ COMMITTED transaction. Its first statement takes a per-(event, user) transaction-scoped advisory
+lock (`pg_advisory_xact_lock`), so one user's concurrent Holds for one event run one at a time. The
+steps below are listed by meaning; in code the validation runs before the transaction, and the
+idempotency lookup (step 1) runs after the seat locks of step 4. A concurrent retry with the same key
+has already waited on the advisory lock for the first request to commit, so it sees that hold.
 
 1. **Idempotency.** If `(user_id, idempotency_key)` exists:
    - same event and same seat set, hold still ACTIVE → return it again, with `ttl_seconds` recomputed;
@@ -155,8 +159,10 @@ Also my calls, settled after the builder check:
 - **Lock order with a replace.** The old hold's seats and the new seats are locked together in one sorted
   `FOR UPDATE`, so a replace cannot deadlock against another buyer.
 - **Concurrent requests from one user.** Two requests from the same user with different keys serialize
-  on the partial unique index, or on a `SELECT … FOR UPDATE` of the user's active hold row. The later one
-  replaces the earlier one.
+  on the per-(event, user) advisory lock taken first in the transaction. The later one reads the earlier
+  one's committed hold and replaces it, inheriting its deadline. Release and the sweeper never take that
+  lock, so the lock order (user lock, then hold rows, then seat rows) stays acyclic. A unique violation
+  on `holds_one_active` or `(user_id, idempotency_key)` still gets one retry as a safety net.
 - **Cap.** The cap is service config (`HOLD_SEAT_CAP`, default 6).
 - **Return after login.** The web passes `?next=/events/<id>` to `/login` and returns there.
 
@@ -178,7 +184,7 @@ Returned: `hold_id`, `seat_ids`, `expires_at`, and `ttl_seconds`. The client cou
   countdown after a reload.
 - **Sweeper.**
   - A goroutine on a ticker (default every 5 s). Each batch:
-    1. `UPDATE holds SET status='EXPIRED' WHERE id IN (SELECT id FROM holds WHERE status='ACTIVE' AND expires_at < now() ORDER BY expires_at LIMIT n FOR UPDATE SKIP LOCKED)`.
+    1. `UPDATE holds SET status='EXPIRED' WHERE id IN (SELECT id FROM holds WHERE status='ACTIVE' AND expires_at <= now() ORDER BY expires_at LIMIT n FOR UPDATE SKIP LOCKED)`.
     2. Free their seats with the same fencing (`hold_id = … AND status='HELD'`).
   - `SKIP LOCKED` lets several replicas sweep without blocking each other, and lets a sweep run while
     holds are being made.

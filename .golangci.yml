@@ -1,0 +1,58 @@
+version: "2"
+
+formatters:
+  enable:
+    - gofmt
+
+linters:
+  default: standard
+  enable:
+    - depguard
+  settings:
+    depguard:
+      rules:
+        # Module-independent layer rules, matched by path.
+        domain-purity:
+          files:
+            - "**/internal/domain/**"
+          deny:
+            - { pkg: github.com/jackc, desc: "domain must not depend on pgx" }
+            - { pkg: google.golang.org/grpc, desc: "domain must not depend on grpc" }
+            - { pkg: go.opentelemetry.io, desc: "domain must not depend on otel" }
+            - { pkg: github.com/pressly, desc: "domain must not depend on goose" }
+            - { pkg: github.com/lieucongduy182/ticketing-microservices/packages/platform-go/grpcx, desc: "domain may only use platform-go/domainerr" }
+            - { pkg: github.com/lieucongduy182/ticketing-microservices/packages/platform-go/pg, desc: "domain may only use platform-go/domainerr" }
+            - { pkg: github.com/lieucongduy182/ticketing-microservices/packages/platform-go/telemetry, desc: "domain may only use platform-go/domainerr" }
+            - { pkg: github.com/lieucongduy182/ticketing-microservices/packages/platform-go/logx, desc: "domain may only use platform-go/domainerr" }
+            - { pkg: github.com/lieucongduy182/ticketing-microservices/packages/platform-go/config, desc: "domain may only use platform-go/domainerr" }
+        application-purity:
+          files:
+            - "**/internal/application/**"
+          deny:
+            - { pkg: github.com/jackc, desc: "application must not depend on pgx" }
+            - { pkg: google.golang.org/grpc, desc: "application must not depend on grpc" }
+            - { pkg: go.opentelemetry.io, desc: "application must not depend on otel" }
+        # depguard matches import prefixes, so rules naming a service's own layers are written per service.
+        # A new Go service under services/ needs its own three rules below.
+        seat-inventory-domain-layers:
+          files:
+            - "**/services/seat-inventory/internal/domain/**"
+          deny:
+            - { pkg: github.com/lieucongduy182/ticketing-microservices/services/seat-inventory/internal/application, desc: "domain must not import application" }
+            - { pkg: github.com/lieucongduy182/ticketing-microservices/services/seat-inventory/internal/infrastructure, desc: "domain must not import infrastructure" }
+            - { pkg: github.com/lieucongduy182/ticketing-microservices/services/seat-inventory/internal/interface, desc: "domain must not import interface" }
+        seat-inventory-application-layers:
+          files:
+            - "**/services/seat-inventory/internal/application/**"
+          deny:
+            - { pkg: github.com/lieucongduy182/ticketing-microservices/services/seat-inventory/internal/infrastructure, desc: "application must not import infrastructure" }
+            - { pkg: github.com/lieucongduy182/ticketing-microservices/services/seat-inventory/internal/interface, desc: "application must not import interface" }
+        # lax: the longer allow entry beats the broader deny, so only sibling services are rejected.
+        seat-inventory-no-cross-service:
+          list-mode: lax
+          files:
+            - "**/services/seat-inventory/**"
+          allow:
+            - github.com/lieucongduy182/ticketing-microservices/services/seat-inventory
+          deny:
+            - { pkg: github.com/lieucongduy182/ticketing-microservices/services/, desc: "a service must not import another service" }
